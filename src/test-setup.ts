@@ -1,6 +1,6 @@
-import "@testing-library/jest-dom/vitest";
+﻿import "@testing-library/jest-dom/vitest";
 import { vi } from "vitest";
-vi.mock("cloudflare:workers", () => ({ env: { nex_db: null, nex_assets: null } }));
+vi.mock("cloudflare:workers", () => ({ env: { nex_db: null, nex_assets: null, NEX_ALLOWED_EMAIL: "pablocesar.t.g@gmail.com" } }));
 if (typeof window !== "undefined") {
   window.scrollTo = () => {};
   const storage = new Map<string, string>();

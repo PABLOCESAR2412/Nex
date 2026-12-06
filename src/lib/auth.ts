@@ -4,7 +4,19 @@ import { z } from "zod";
 import { getDb, newId } from "./db";
 import { readSessionToken, setSessionCookie, clearSessionCookie } from "./session";
 import { hashPassword, verifyPassword } from "./password";
-import { ALLOWED_ACCOUNT_EMAIL, isAllowedAccountEmail, normalizeEmail } from "./auth-policy";
+import { allowedAccountEmail, isAllowedAccountEmail, normalizeEmail } from "./auth-policy";
+import { assertLoginAllowed } from "./login-limit";
+import { sha256Hex } from "./instagram";
+
+const SESSION_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+
+// The cookie holds a random token; only its SHA-256 is stored, so a database leak cannot be replayed as a session.
+async function createSession(db: D1Database, userId: string) {
+  const token = newId() + newId();
+  const hash = await sha256Hex(token);
+  const expires = new Date(Date.now() + SESSION_LIFETIME_MS).toISOString();
+  return { token, statement: db.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)").bind(hash, userId, expires) };
+}
 
 export type Session = { id: string; userId: string; passwordChangeRequired: boolean };
 
@@ -13,7 +25,7 @@ export const getCurrentSession = createServerOnlyFn(async (): Promise<Session | 
   if (!token) return null;
   const row = await getDb()
     .prepare("SELECT s.id, s.user_id, s.expires_at, u.email, u.password_change_required FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?")
-    .bind(token)
+    .bind(await sha256Hex(token))
     .first<{ id: string; user_id: string; expires_at: string; email: string; password_change_required: number }>();
   if (!row) {
     clearSessionCookie();
@@ -34,30 +46,35 @@ export const getCurrentSession = createServerOnlyFn(async (): Promise<Session | 
 
 export const authMiddleware = createMiddleware({ type: "function" }).server(async ({ next }) => {
   const session = await getCurrentSession();
-  if (!session) throw new Error("Unauthorized");
+  if (!session) throw new Error("No autorizado. Inicia sesión para continuar.");
   if (session.passwordChangeRequired) throw new Error("Debes cambiar la contraseña antes de continuar.");
   return next({ context: { session } });
 });
 
-// Register
+// Registration is only open until the first account exists, so nobody can claim the owner's email later.
+export const registrationOpenFn = createServerFn({ method: "GET" }).handler(async () => {
+  const row = await getDb().prepare("SELECT COUNT(*) AS total FROM users").first<{ total: number }>();
+  return { open: Number(row?.total ?? 0) === 0 };
+});
+
 export const registerFn = createServerFn({ method: "POST" })
-  .validator(z.object({ email: z.string().trim().email().transform(normalizeEmail), password: z.string().min(8), name: z.string().optional() }))
+  .validator(z.object({ email: z.string().trim().email().transform(normalizeEmail), password: z.string().min(8).max(128), name: z.string().optional() }))
   .handler(async ({ data }) => {
+    await assertLoginAllowed(data.email);
     if (!isAllowedAccountEmail(data.email)) throw new Error("Por ahora solo se permite el correo autorizado.");
     const db = getDb();
-    const existing = await db.prepare("SELECT id FROM users WHERE lower(trim(email)) = ?").bind(data.email).first();
-    if (existing) throw new Error("Ese correo ya tiene una cuenta.");
+    const existing = await db.prepare("SELECT COUNT(*) AS total FROM users").first<{ total: number }>();
+    if (Number(existing?.total ?? 0) > 0) throw new Error("El registro está cerrado. Inicia sesión con la cuenta existente.");
     const id = newId();
     const passwordHash = await hashPassword(data.password);
-    await db
-      .prepare("INSERT INTO users (id, email, password_hash, name) VALUES (?, ?, ?, ?)")
-      .bind(id, data.email, passwordHash, data.name ?? null)
-      .run();
-    // revoke existing sessions (none) and create new
-    const token = newId();
-    const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-    await db.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)").bind(token, id, expires).run();
-    setSessionCookie(token);
+    const session = await createSession(db, id);
+    const [created] = await db.batch([
+      db.prepare("INSERT INTO users (id, email, password_hash, name) SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM users)")
+        .bind(id, data.email, passwordHash, data.name ?? null),
+      session.statement,
+    ]);
+    if (!created.meta.changes) throw new Error("El registro está cerrado. Inicia sesión con la cuenta existente.");
+    setSessionCookie(session.token);
     return { ok: true, userId: id };
   });
 
@@ -71,7 +88,8 @@ function getDummyHash(): Promise<string> {
 export const loginFn = createServerFn({ method: "POST" })
   .validator(z.object({ email: z.string().trim().email().transform(normalizeEmail), password: z.string() }))
   .handler(async ({ data }) => {
-    if (!isAllowedAccountEmail(data.email)) throw new Error("Invalid email or password");
+    await assertLoginAllowed(data.email);
+    if (!isAllowedAccountEmail(data.email)) throw new Error("Correo o contraseña incorrectos.");
     const db = getDb();
     const user = await db
       .prepare("SELECT id, password_hash, password_change_required FROM users WHERE lower(trim(email)) = ?")
@@ -80,13 +98,11 @@ export const loginFn = createServerFn({ method: "POST" })
     const hashToCheck = user?.password_hash ?? (await getDummyHash());
     const passwordMatches = await verifyPassword(data.password, hashToCheck);
     const ok = !!user && passwordMatches;
-    if (!ok) throw new Error("Invalid email or password");
+    if (!ok) throw new Error("Correo o contraseña incorrectos.");
     // rotate session
-    await db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user!.id).run();
-    const token = newId();
-    const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-    await db.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)").bind(token, user!.id, expires).run();
-    setSessionCookie(token);
+    const session = await createSession(db, user!.id);
+    await db.batch([db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user!.id), session.statement]);
+    setSessionCookie(session.token);
     return { ok: true, userId: user!.id, passwordChangeRequired: user!.password_change_required === 1 };
   });
 
@@ -96,9 +112,11 @@ export const changePasswordFn = createServerFn({ method: "POST" })
     const session = await getCurrentSession();
     if (!session) throw new Error("Tu sesión expiró. Inicia sesión nuevamente.");
     const db = getDb();
+    const ownerEmail = allowedAccountEmail();
+    if (!ownerEmail) throw new Error("No se encontró la cuenta autorizada.");
     const user = await db.prepare(
       "SELECT password_hash, password_change_required FROM users WHERE id = ? AND lower(trim(email)) = ?",
-    ).bind(session.userId, ALLOWED_ACCOUNT_EMAIL).first<{ password_hash: string; password_change_required: number }>();
+    ).bind(session.userId, ownerEmail).first<{ password_hash: string; password_change_required: number }>();
     if (!user) throw new Error("No se encontró la cuenta autorizada.");
     if (user.password_change_required !== 1) throw new Error("No hay un cambio de contraseña pendiente.");
     if (await verifyPassword(data.newPassword, user.password_hash)) {
@@ -106,18 +124,17 @@ export const changePasswordFn = createServerFn({ method: "POST" })
     }
 
     const newHash = await hashPassword(data.newPassword);
-    const token = newId();
-    const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const created = await createSession(db, session.userId);
     const results = await db.batch([
       db.prepare("UPDATE users SET password_hash = ?, password_change_required = 0 WHERE id = ? AND lower(trim(email)) = ?")
-        .bind(newHash, session.userId, ALLOWED_ACCOUNT_EMAIL),
+        .bind(newHash, session.userId, ownerEmail),
       db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(session.userId),
       db.prepare("UPDATE mcp_tokens SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL").bind(session.userId),
       db.prepare("UPDATE mcp_oauth_grants SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL").bind(session.userId),
-      db.prepare("INSERT INTO sessions (id, user_id, expires_at) VALUES (?, ?, ?)").bind(token, session.userId, expires),
+      created.statement,
     ]);
     if (results[0]?.meta.changes !== 1) throw new Error("No se pudo actualizar la contraseña.");
-    setSessionCookie(token);
+    setSessionCookie(created.token);
     return { ok: true };
   });
 

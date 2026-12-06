@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Icon, StudioShell } from "./studio-shell";
 import { SkeletonRows } from "./loading-skeletons";
 import { listContentFn, type ContentItem, type ContentState } from "../lib/content";
+import { getPublishOverviewFn, type PublishOverview } from "../lib/publish-overview";
 
 const stateLabels: Record<ContentState, string> = {
   borrador: "Borrador",
@@ -33,6 +34,7 @@ function humanDay(date: Date, today: Date) {
 
 export function HomePage() {
   const [items, setItems] = useState<ContentItem[]>([]);
+  const [overview, setOverview] = useState<PublishOverview>({ attention: [], awaiting: [], metrics: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,6 +44,9 @@ export function HomePage() {
       .then((result) => { if (!cancelled) setItems(result); })
       .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : "No se pudo cargar tu estudio."); })
       .finally(() => { if (!cancelled) setLoading(false); });
+    getPublishOverviewFn()
+      .then((result) => { if (!cancelled && result) setOverview(result); })
+      .catch(() => undefined);
     return () => { cancelled = true; };
   }, []);
 
@@ -73,6 +78,32 @@ export function HomePage() {
     </section>
 
     {error && <p className="content-feedback" role="alert">{error}</p>}
+    {overview.attention.length > 0 && (
+      <section className="page-section" aria-label="Envíos que requieren revisión">
+        <div className="page-section-heading"><div><h2>Requiere atención</h2><p>Publicaciones con error o sin confirmación final de la plataforma.</p></div></div>
+        <ul className="schedule-list">
+          {overview.attention.map((job) => (
+            <li className="schedule-row" key={job.id}>
+              <div className="schedule-title"><strong>{job.title}</strong><small>{job.platform} · {job.provider === "buffer" ? "Buffer" : "Directo"} · {job.error || job.status}</small></div>
+              <Link className="quiet-button" to="/biblioteca">Revisar</Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+    {overview.awaiting.length > 0 && (
+      <section className="page-section" aria-label="Borradores pendientes en redes">
+        <div className="page-section-heading"><div><h2>Pendientes en tu app</h2><p>Videos entregados a la bandeja de TikTok o Buffer para completar el envío.</p></div></div>
+        <ul className="schedule-list">
+          {overview.awaiting.map((job) => (
+            <li className="schedule-row" key={job.id}>
+              <div className="schedule-title"><strong>{job.title}</strong><small>{job.platform} · {job.error || "Esperando confirmación en la app"}</small></div>
+              <span className="schedule-state"><i />En bandeja</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
 
     <section className="overview-strip" aria-label="Resumen del estudio">
       <div className="overview-item">
@@ -142,6 +173,23 @@ export function HomePage() {
         </li>)}
       </ol>
     </section>
+
+    {overview.metrics.length > 0 && (
+      <section className="page-section" aria-label="Métricas recientes de Instagram">
+        <div className="page-section-heading"><div><h2>Rendimiento reciente</h2><p>Métricas reales actualizadas desde Instagram.</p></div></div>
+        <ul className="schedule-list">
+          {overview.metrics.map((metric) => (
+            <li className="schedule-row" key={metric.content_id}>
+              <div className="schedule-title">
+                <strong>{metric.title}</strong>
+                <small>{metric.like_count ?? 0} me gusta · {metric.comments_count ?? 0} comentarios</small>
+              </div>
+              {metric.permalink && <a className="quiet-button" href={metric.permalink} target="_blank" rel="noreferrer">Ver Reel</a>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
 
     <footer className="page-footer"><span>Un espacio para dar forma a las ideas.</span><span>Nex · tu centro de contenido</span></footer>
   </StudioShell>;

@@ -144,13 +144,15 @@ export const handleTikTokUploadRequest = createServerOnlyFn(async (request: Requ
       .bind(userId, input.contentId, input.accountId).first<Job>();
     const [previous, content, account] = await Promise.all([
       existing(),
-      db.prepare("SELECT id, title, description, state, asset_key, asset_content_type, asset_size FROM content_items WHERE id = ? AND user_id = ?")
-        .bind(input.contentId, userId).first<{ id: string; title: string; description: string | null; state: string; asset_key: string | null; asset_content_type: string | null; asset_size: number | null }>(),
+      db.prepare("SELECT id, title, description, state, publish_account_id, asset_key, asset_content_type, asset_size FROM content_items WHERE id = ? AND user_id = ?")
+        .bind(input.contentId, userId).first<{ id: string; title: string; description: string | null; state: string; publish_account_id: string | null; asset_key: string | null; asset_content_type: string | null; asset_size: number | null }>(),
       findAccount(userId, input.accountId),
     ]);
     if (previous) return jobResponse(previous);
     if (!content) return failure("No se encontró la pieza.", 404);
-    if (!approvedStates.includes(content.state)) return failure("Aprueba la pieza antes de enviarla a TikTok.", 409);
+    // A scheduled piece was approved when it was scheduled for this exact account.
+    const scheduledHere = content.state === "programada" && content.publish_account_id === input.accountId;
+    if (!approvedStates.includes(content.state) && !scheduledHere) return failure("Aprueba la pieza antes de enviarla a TikTok.", 409);
     if (!content.asset_key || !content.asset_content_type || !videoTypes.includes(content.asset_content_type)) return failure("Adjunta un video MP4, MOV o WebM.");
     if (content.asset_size !== null && content.asset_size > 4_000_000_000) return failure("El video supera los 4 GB de TikTok.");
     if (!account) return failure("Vuelve a conectar la cuenta de TikTok.", 409);
@@ -169,7 +171,7 @@ export const handleTikTokUploadRequest = createServerOnlyFn(async (request: Requ
         (id, user_id, content_id, account_id, status, media_hash, media_expires_at, asset_key, asset_content_type, title, description)
         SELECT ?, c.user_id, c.id, a.id, 'creating', ?, ?, c.asset_key, c.asset_content_type, ?, ?
         FROM content_items c JOIN social_accounts a ON a.user_id = c.user_id
-        WHERE c.id = ? AND c.user_id = ? AND c.asset_key = ? AND c.state IN ('aprobada', 'publicada')
+        WHERE c.id = ? AND c.user_id = ? AND c.asset_key = ? AND (c.state IN ('aprobada', 'publicada') OR (c.state = 'programada' AND c.publish_account_id = a.id))
           AND a.id = ? AND a.platform = 'TikTok' AND a.provider = 'nex' AND a.status = 'conectada'
         ON CONFLICT (content_id, account_id) WHERE status <> 'failed' DO NOTHING`)
       .bind(job.id, await sha256Hex(mediaToken), after(2 * 60 * 60_000), content.title, content.description,

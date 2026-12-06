@@ -36,7 +36,7 @@ vi.mock("./db", () => ({
   newId: () => "test-upload-row-id",
 }));
 
-vi.mock("../routes/api.social.instagram.publish", () => ({
+vi.mock("./instagram-workflow", () => ({
   handleInstagramPublishRequest: providers.instagram,
 }));
 
@@ -165,7 +165,8 @@ describe("Nex MCP server", () => {
     expect(names).toContain("approve_video_content");
     expect(names).toContain("publish_social_video");
     expect(names).toContain("check_social_publish");
-    expect(names).toHaveLength(15);
+    expect(names).toContain("schedule_social_publish");
+    expect(names).toHaveLength(16);
     expect(names).not.toContain("upload_content_from_url");
   });
 

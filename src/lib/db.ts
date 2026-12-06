@@ -17,6 +17,8 @@ export type RuntimeEnv = {
   nex_db: D1Database;
   nex_assets: R2Bucket;
   NEX_OAUTH_REGISTRATION_LIMITER?: RateLimitBinding;
+  NEX_LOGIN_LIMITER?: RateLimitBinding;
+  NEX_ALLOWED_EMAIL?: string;
   INSTAGRAM_APP_ID?: string;
   INSTAGRAM_APP_SECRET?: string;
   INSTAGRAM_TOKEN_ENCRYPTION_KEY?: string;

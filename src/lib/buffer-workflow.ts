@@ -10,7 +10,7 @@ type BufferJob = {
   title: string; description: string | null; caption: string; error: string | null; detail: string | null;
 };
 const videoTypes = ["video/mp4", "video/quicktime"];
-const mediaLifetimeMs = 7 * 24 * 60 * 60_000;
+const mediaLifetimeMs = 24 * 60 * 60_000;
 const timestamp = (delta = 0) => new Date(Date.now() + delta).toISOString();
 const externalId = (channelId: string) => `buffer:${channelId}`;
 const failure = (error: string, status = 400) => Response.json({ error }, { status });
@@ -110,8 +110,8 @@ export const handleBufferPublishRequest = createServerOnlyFn(async (request: Req
     const previous = () => db.prepare(`SELECT * FROM buffer_publish_jobs
       WHERE user_id = ? AND content_id = ? AND account_id = ? AND status <> 'failed'`).bind(userId, input.contentId, input.accountId).first<BufferJob>();
     const [content, account, existing] = await Promise.all([
-      db.prepare("SELECT id, title, description, state, asset_key, asset_content_type FROM content_items WHERE id = ? AND user_id = ?")
-        .bind(input.contentId, userId).first<{ id: string; title: string; description: string | null; state: string; asset_key: string | null; asset_content_type: string | null }>(),
+      db.prepare("SELECT id, title, description, state, publish_account_id, asset_key, asset_content_type FROM content_items WHERE id = ? AND user_id = ?")
+        .bind(input.contentId, userId).first<{ id: string; title: string; description: string | null; state: string; publish_account_id: string | null; asset_key: string | null; asset_content_type: string | null }>(),
       db.prepare(`SELECT id, platform, external_account_id, status FROM social_accounts WHERE id = ? AND user_id = ?
         AND provider = 'buffer' AND buffer_organization_id = ?`).bind(input.accountId, userId, settings.orgId).first<BufferAccount>(),
       previous(),
@@ -119,7 +119,9 @@ export const handleBufferPublishRequest = createServerOnlyFn(async (request: Req
     if (!account || (input.platform !== undefined && input.platform !== account.platform.toLowerCase())) return failure("No se encontró ese destino de Buffer.", 404);
     if (existing) return jobResponse(existing);
     if (!content) return failure("No se encontró la pieza.", 404);
-    if (!["aprobada", "publicada"].includes(content.state)) return failure("Aprueba la pieza antes de enviarla a Buffer.", 409);
+    // A scheduled piece was approved when it was scheduled for this exact account.
+    const scheduledHere = content.state === "programada" && content.publish_account_id === account.id;
+    if (!["aprobada", "publicada"].includes(content.state) && !scheduledHere) return failure("Aprueba la pieza antes de enviarla a Buffer.", 409);
     if (!content.asset_key || !videoTypes.includes(content.asset_content_type ?? "")) return failure("Adjunta un video MP4 o MOV.");
     if (account.status !== "conectada") return failure("Revisa este canal en Buffer y vuelve a sincronizar tus cuentas.", 409);
 
@@ -145,7 +147,7 @@ export const handleBufferPublishRequest = createServerOnlyFn(async (request: Req
       (id, user_id, content_id, account_id, status, media_hash, media_expires_at, asset_key, asset_content_type, title, description, caption, created_at)
       SELECT ?, c.user_id, c.id, a.id, 'creating', ?, ?, c.asset_key, c.asset_content_type, c.title, c.description, ?, ?
       FROM content_items c JOIN social_accounts a ON a.user_id = c.user_id
-      WHERE c.id = ? AND c.user_id = ? AND c.asset_key = ? AND c.title = ? AND c.description IS ? AND c.state IN ('aprobada', 'publicada')
+      WHERE c.id = ? AND c.user_id = ? AND c.asset_key = ? AND c.title = ? AND c.description IS ? AND (c.state IN ('aprobada', 'publicada') OR (c.state = 'programada' AND c.publish_account_id = a.id))
         AND a.id = ? AND a.provider = 'buffer' AND a.buffer_organization_id = ? AND a.status = 'conectada'
       ON CONFLICT (content_id, account_id) WHERE status <> 'failed' DO NOTHING`)
       .bind(job.id, await sha256Hex(token), timestamp(mediaLifetimeMs), caption, now, content.id, userId,

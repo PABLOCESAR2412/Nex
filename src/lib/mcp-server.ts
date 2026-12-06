@@ -1,20 +1,19 @@
 import { McpServer, requireScopes, type AuthInfo, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod/v4";
 import { getAssets, getDb, getRuntimeEnv, newId } from "./db";
-import { handleInstagramPublishRequest } from "../routes/api.social.instagram.publish";
-import { handleBufferPublishRequest } from "./buffer-workflow";
+import { callPublishHandler, type PublishPayload } from "./social-publish";
 import { randomSecret, sha256Hex } from "./instagram";
-import { handleTikTokUploadRequest } from "./tiktok-workflow";
 import { canReplaceVideoAssetSql } from "./content-asset-guard";
+import type { SocialPlatformKey, SocialProvider } from "./publish-state";
+import { planSchedule, type ScheduleCurrent } from "./content-schedule";
 
 const SERVER_INSTRUCTIONS = "Crea una pieza con create_content, con su título y descripción. Adjunta el archivo con start_video_upload, envía las partes directamente por HTTP PUT desde el equipo que tiene el video y termina con complete_video_upload. Usa list_social_accounts para consultar la plataforma, cuenta y proveedor de destino (Nex o Buffer). Si el usuario aprueba la pieza, usa approve_video_content. Publicar o enviar un video a una plataforma externa requiere la confirmación explícita del usuario para esa cuenta.";
 const VIDEO_PART_SIZE = 8 * 1024 * 1024;
 const MAX_VIDEO_SIZE = 1024 * 1024 * 1024;
 
 const socialPlatform = z.enum(["instagram", "tiktok"]);
-type SocialPlatform = z.infer<typeof socialPlatform>;
+type SocialPlatform = SocialPlatformKey;
 const socialProvider = z.enum(["nex", "buffer"]);
-type SocialProvider = z.infer<typeof socialProvider>;
 
 function configuredBufferOrganization() {
   const { BUFFER_API_KEY, BUFFER_ORGANIZATION_ID } = getRuntimeEnv();
@@ -114,17 +113,10 @@ async function runSocialAction(
   payload: Record<string, string>,
 ) {
   if (!request) return failure("La solicitud HTTP autenticada no está disponible.");
-  const handler = provider === "buffer" ? handleBufferPublishRequest
-    : platform === "instagram" ? handleInstagramPublishRequest : handleTikTokUploadRequest;
   try {
-    const response = await handler(new Request(request.url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(provider === "buffer" ? { ...payload, platform } : payload),
-    }), userId);
-    const data = await response.json().catch(() => null) as { status?: string; error?: string } | null;
-    if (!data || (!response.ok && !data.status)) {
-      return failure(data?.error || `Nex no pudo completar la operación (HTTP ${response.status}).`);
+    const { ok, httpStatus, data } = await callPublishHandler(request.url, userId, { platform, provider }, payload as PublishPayload);
+    if (!data || (!ok && !data.status)) {
+      return failure(data?.error || `Nex no pudo completar la operación (HTTP ${httpStatus}).`);
     }
     return result({ ...data, platform, provider });
   } catch {
@@ -189,7 +181,7 @@ export function createNexMcpServer(context: NexMcpContext) {
   }, async () => {
     try {
       const { results } = await getDb().prepare(
-        "SELECT id, title, description, script, type, state, channels, asset_name, asset_content_type, asset_size, scheduled_at, created_at, updated_at FROM content_items WHERE user_id = ? ORDER BY updated_at DESC",
+        "SELECT id, title, description, script, type, state, channels, asset_name, asset_content_type, asset_size, scheduled_at, publish_account_id, schedule_status, schedule_error, created_at, updated_at FROM content_items WHERE user_id = ? ORDER BY updated_at DESC",
       ).bind(userId).all();
       return result(results ?? []);
     } catch {
@@ -399,12 +391,47 @@ export function createNexMcpServer(context: NexMcpContext) {
     if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) return failure("La fecha programada debe estar en el futuro.");
     try {
       const scheduledAt = date.toISOString();
-      const updated = await getDb().prepare("UPDATE content_items SET state = 'programada', scheduled_at = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?")
+      const updated = await getDb().prepare("UPDATE content_items SET state = 'programada', scheduled_at = ?, publish_account_id = NULL, schedule_status = NULL, schedule_error = NULL, schedule_claimed_at = NULL, updated_at = datetime('now') WHERE id = ? AND user_id = ?")
         .bind(scheduledAt, id, userId).run();
       if (!updated.meta.changes) return failure("No se encontró la pieza de contenido.");
       return result({ ok: true, id, scheduled_at: scheduledAt });
     } catch {
       return failure("Nex no pudo programar la pieza.");
+    }
+  });
+
+  server.registerTool("schedule_social_publish", {
+    title: "Schedule automatic publishing",
+    description: "Programa una pieza APROBADA para que Nex la publique sola, a la hora indicada, en la cuenta elegida (Instagram publica el Reel; TikTok recibe el video en su bandeja; Buffer lo recibe). Solo usar tras la confirmación explícita del usuario para esa pieza, cuenta y fecha. Para cancelarla usa schedule_content con otra fecha.",
+    inputSchema: z.object({
+      id: z.string().min(1),
+      scheduled_at: z.string().datetime(),
+      account_id: z.string().min(1),
+      confirm_publish: z.literal(true),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+    scopeChallenge: requireScopes("nex:publish"),
+  }, async ({ id, scheduled_at, account_id }) => {
+    try {
+      const db = getDb();
+      const [current, account] = await Promise.all([
+        db.prepare("SELECT state, scheduled_at, publish_account_id, schedule_status, schedule_error, asset_key, asset_content_type FROM content_items WHERE id = ? AND user_id = ?")
+          .bind(id, userId).first<ScheduleCurrent & { asset_key: string | null; asset_content_type: string | null }>(),
+        db.prepare("SELECT id FROM social_accounts WHERE id = ? AND user_id = ? AND status = 'conectada' AND platform IN ('Instagram', 'TikTok') AND (provider = 'nex' OR buffer_organization_id = ?)")
+          .bind(account_id, userId, configuredBufferOrganization()).first<{ id: string }>(),
+      ]);
+      if (!current) return failure("No se encontró la pieza de contenido.");
+      if (!account) return failure("No se encontró una cuenta conectada con ese id. Consulta list_social_accounts.");
+      if (!current.asset_key || !["video/mp4", "video/quicktime"].includes(current.asset_content_type ?? "")) return failure("Primero adjunta un video MP4 o MOV a la pieza.");
+      const plan = planSchedule(current, { state: "programada", scheduledAt: new Date(scheduled_at).toISOString(), publishAccountId: account.id });
+      if ("error" in plan) return failure(plan.error);
+      const updated = await db.prepare(`UPDATE content_items SET state = 'programada', scheduled_at = ?, publish_account_id = ?, schedule_status = ?, schedule_error = ?, schedule_claimed_at = NULL, updated_at = datetime('now')
+          WHERE id = ? AND user_id = ?`)
+        .bind(plan.scheduledAt, plan.publishAccountId, plan.scheduleStatus, plan.scheduleError, id, userId).run();
+      if (!updated.meta.changes) return failure("No se encontró la pieza de contenido.");
+      return result({ ok: true, id, scheduled_at: plan.scheduledAt, account_id: account.id, automatic: true });
+    } catch {
+      return failure("Nex no pudo programar la publicación automática.");
     }
   });
 

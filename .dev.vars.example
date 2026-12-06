@@ -1,0 +1,26 @@
+# Variables locales del Worker para desarrollo con `wrangler dev` / `vite dev`.
+# Copia este archivo a `.dev.vars` y completa los valores reales.
+
+# Origen público HTTPS de Nex (en local puede ser http://localhost:5173)
+PUBLIC_APP_URL=http://localhost:5173
+
+# Correo autorizado para acceder a Nex (sobrescribe el valor de wrangler.jsonc)
+NEX_ALLOWED_EMAIL=tu-correo@ejemplo.com
+
+# Correos con acceso al directorio de usuarios en Ajustes (separados por comas)
+NEX_ADMIN_EMAILS=tu-correo@ejemplo.com
+
+# Instagram (Meta Developers - Instagram API with Instagram Login)
+INSTAGRAM_APP_ID=
+INSTAGRAM_APP_SECRET=
+INSTAGRAM_TOKEN_ENCRYPTION_KEY=cambia-esta-clave-por-al-menos-32-bytes-aleatorios
+INSTAGRAM_GRAPH_VERSION=v27.0
+
+# TikTok (TikTok for Developers - Login Kit + Content Posting API)
+TIKTOK_CLIENT_KEY=
+TIKTOK_CLIENT_SECRET=
+TIKTOK_TOKEN_ENCRYPTION_KEY=cambia-esta-clave-por-al-menos-32-bytes-aleatorios
+
+# Buffer (recomendado para centralizar Instagram y TikTok)
+BUFFER_API_KEY=
+BUFFER_ORGANIZATION_ID=

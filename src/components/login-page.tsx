@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { loginFn, registerFn } from "../lib/auth";
+import { useEffect, useState } from "react";
+import { loginFn, registerFn, registrationOpenFn } from "../lib/auth";
 import { safeInternalDestination } from "../lib/safe-next";
 
 export function LoginPage() {
@@ -9,6 +9,15 @@ export function LoginPage() {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [registrationOpen, setRegistrationOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    registrationOpenFn()
+      .then((result) => { if (!cancelled) setRegistrationOpen(result?.open === true); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -59,9 +68,11 @@ export function LoginPage() {
         <button className="primary-button" type="submit" disabled={loading}>
           {loading ? "Procesando…" : mode === "login" ? "Entrar" : "Crear cuenta"}
         </button>
-        <button type="button" className="quiet-button" onClick={() => setMode(mode === "login" ? "register" : "login")}>
-          {mode === "login" ? "¿No tienes cuenta? Regístrate" : "¿Ya tienes cuenta? Inicia sesión"}
-        </button>
+        {registrationOpen && (
+          <button type="button" className="quiet-button" onClick={() => setMode(mode === "login" ? "register" : "login")}>
+            {mode === "login" ? "¿No tienes cuenta? Regístrate" : "¿Ya tienes cuenta? Inicia sesión"}
+          </button>
+        )}
       </form>
     </main>
   );

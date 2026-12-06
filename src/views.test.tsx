@@ -6,6 +6,7 @@ import { routeTree } from "./routeTree.gen";
 import { SessionShellSkeleton } from "./components/loading-skeletons";
 import { meFn } from "./lib/auth";
 import { listContentFn } from "./lib/content";
+import { getPublishOverviewFn } from "./lib/publish-overview";
 import { listSocialAccountsFn } from "./lib/social";
 import { listRegisteredUsersFn } from "./lib/user-admin-client";
 
@@ -22,6 +23,7 @@ vi.mock("./lib/user-admin-client", () => ({
 }));
 
 vi.mock("./lib/social", () => ({ listSocialAccountsFn: vi.fn() }));
+vi.mock("./lib/publish-overview", () => ({ getPublishOverviewFn: vi.fn() }));
 vi.mock("./lib/content", async (importOriginal) => ({
   ...await importOriginal<typeof import("./lib/content")>(),
   listContentFn: vi.fn(),
@@ -38,6 +40,7 @@ describe("Nex views smoke", () => {
     vi.mocked(meFn).mockReset().mockResolvedValue({ id: "test-user", name: "Pablo", email: "pablo@example.test", password_change_required: false });
     vi.mocked(listRegisteredUsersFn).mockReset().mockResolvedValue({ status: "not_configured" });
     vi.mocked(listSocialAccountsFn).mockReset().mockResolvedValue({ configured: { Instagram: false, TikTok: false, Buffer: false }, accounts: [] });
+    vi.mocked(getPublishOverviewFn).mockReset().mockResolvedValue({ attention: [], awaiting: [], metrics: [] });
     vi.mocked(listContentFn).mockReset().mockResolvedValue([]);
   });
   it("checks the session only once while navigating between studio views", async () => {
@@ -53,9 +56,22 @@ describe("Nex views smoke", () => {
     render(<SessionShellSkeleton />);
     expect(screen.getByRole("status", { name: "Cargando tu estudio" })).toBeInTheDocument();
   });
-  it("renders home", async () => {
+  it("renders home and hides unimplemented deployments from primary nav", async () => {
     renderRoute("/");
     await waitFor(() => expect(screen.getByRole("heading", { name: /tu estudio de contenido/i })).toBeInTheDocument());
+    const nav = screen.getByRole("navigation");
+    expect(within(nav).queryByRole("link", { name: "Despliegues" })).not.toBeInTheDocument();
+  });
+  it("shows publish attention alerts and Instagram metrics on home", async () => {
+    vi.mocked(getPublishOverviewFn).mockResolvedValue({
+      attention: [{ id: "job-1", platform: "instagram", provider: "nex", content_id: "c1", title: "Reel fallido", status: "needs_review", error: "Sin confirmación", at: "2026-12-06T10:00:00Z" }],
+      awaiting: [],
+      metrics: [{ content_id: "c2", title: "Reel publicado", permalink: "https://instagram.com/p/123", like_count: 42, comments_count: 7, metrics_updated_at: "2026-12-06T10:00:00Z" }],
+    });
+    renderRoute("/");
+    expect(await screen.findByText("Reel fallido")).toBeInTheDocument();
+    expect(screen.getByText("Reel publicado")).toBeInTheDocument();
+    expect(screen.getByText("42 me gusta · 7 comentarios")).toBeInTheDocument();
   });
   it("renders calendar", async () => {
     renderRoute("/calendario");
@@ -151,7 +167,7 @@ describe("Nex views smoke", () => {
     vi.mocked(listContentFn).mockResolvedValue([{
       id: "video-id", title: "Video aprobado", description: "Texto guardado", script: null, type: "video",
       state: "aprobada", channels: null, asset_key: "private-key", asset_name: "video.mp4",
-      asset_content_type: "video/mp4", asset_size: 100, scheduled_at: null,
+      asset_content_type: "video/mp4", asset_size: 100, scheduled_at: null, publish_account_id: null, schedule_status: null, schedule_error: null,
       created_at: "2026-11-26T10:00:00Z", updated_at: "2026-11-26T10:00:00Z",
     }]);
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
@@ -183,6 +199,8 @@ describe("Nex views smoke", () => {
         body: JSON.stringify({ action: "check", jobId: "buffer-job" }),
       }));
       expect(confirm).toHaveBeenCalledTimes(2);
+      expect(screen.getByRole("button", { name: "Duplicar" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Versiones" })).toBeInTheDocument();
     } finally {
       confirm.mockRestore();
       vi.unstubAllGlobals();

@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getAssets, getDb, newId } from "./db";
 import { authMiddleware } from "./auth";
+import { planSchedule, type ScheduleCurrent } from "./content-schedule";
 
 export const CONTENT_STATES = ["borrador", "en_revision", "aprobada", "programada", "publicada"] as const;
 export type ContentState = (typeof CONTENT_STATES)[number];
@@ -20,11 +21,24 @@ export type ContentItem = {
   asset_content_type: string | null;
   asset_size: number | null;
   scheduled_at: string | null;
+  publish_account_id: string | null;
+  schedule_status: string | null;
+  schedule_error: string | null;
   created_at: string;
   updated_at: string;
 };
 
-const contentSelect = "id, title, description, script, type, state, channels, asset_key, asset_name, asset_content_type, asset_size, scheduled_at, created_at, updated_at";
+export type ContentVersion = {
+  id: string;
+  title: string;
+  description: string | null;
+  script: string | null;
+  channels: string | null;
+  created_at: string;
+};
+
+const contentSelect = "id, title, description, script, type, state, channels, asset_key, asset_name, asset_content_type, asset_size, scheduled_at, publish_account_id, schedule_status, schedule_error, created_at, updated_at";
+const MAX_VERSIONS = 30;
 
 export const listContentFn = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -50,6 +64,22 @@ export const createContentFn = createServerFn({ method: "POST" })
     return { id };
   });
 
+type TextFields = { title: string; description: string | null; script: string | null; channels: string | null };
+
+// Statement that saves the current text of a piece as a revision and keeps only the latest ones.
+function snapshotStatements(db: D1Database, userId: string, contentId: string, before: TextFields) {
+  return [
+    db.prepare("INSERT INTO content_versions (id, content_id, user_id, title, description, script, channels) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(newId(), contentId, userId, before.title, before.description, before.script, before.channels),
+    db.prepare(`DELETE FROM content_versions WHERE content_id = ? AND user_id = ? AND id NOT IN (
+        SELECT id FROM content_versions WHERE content_id = ? AND user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)`)
+      .bind(contentId, userId, contentId, userId, MAX_VERSIONS),
+  ];
+}
+
+const sameText = (a: TextFields, b: TextFields) =>
+  a.title === b.title && a.description === b.description && a.script === b.script && a.channels === b.channels;
+
 export const updateContentFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({
@@ -60,20 +90,106 @@ export const updateContentFn = createServerFn({ method: "POST" })
     channels: z.string().trim().max(200),
     state: z.enum(CONTENT_STATES),
     scheduledAt: z.string().datetime().nullable(),
+    publishAccountId: z.string().min(1).max(64).nullable().optional(),
   }))
   .handler(async ({ data, context }) => {
-    if (data.state === "programada" && !data.scheduledAt) {
-      throw new Error("Añade una fecha y hora para programar la pieza.");
+    const db = getDb();
+    const userId = context.session.userId;
+    const current = await db
+      .prepare("SELECT title, description, script, channels, state, scheduled_at, publish_account_id, schedule_status, schedule_error, asset_key, asset_content_type FROM content_items WHERE id = ? AND user_id = ?")
+      .bind(data.id, userId)
+      .first<TextFields & ScheduleCurrent & { asset_key: string | null; asset_content_type: string | null }>();
+    if (!current) throw new Error("No se encontró la pieza.");
+
+    const publishAccountId = data.state === "programada" ? data.publishAccountId ?? null : null;
+    const plan = planSchedule(current, { state: data.state, scheduledAt: data.scheduledAt, publishAccountId });
+    if ("error" in plan) throw new Error(plan.error);
+
+    if (plan.publishAccountId) {
+      if (!current.asset_key || !["video/mp4", "video/quicktime", "video/webm"].includes(current.asset_content_type ?? "")) {
+        throw new Error("Adjunta un video antes de programar su publicación automática.");
+      }
+      const account = await db
+        .prepare("SELECT id FROM social_accounts WHERE id = ? AND user_id = ? AND status = 'conectada' AND platform IN ('Instagram', 'TikTok')")
+        .bind(plan.publishAccountId, userId)
+        .first();
+      if (!account) throw new Error("Elige una cuenta conectada para publicar.");
     }
-    if (data.state === "programada" && data.scheduledAt && new Date(data.scheduledAt).getTime() <= Date.now()) {
-      throw new Error("La fecha de publicación debe estar en el futuro.");
-    }
-    const result = await getDb()
-      .prepare("UPDATE content_items SET title = ?, description = ?, script = ?, channels = ?, state = ?, scheduled_at = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?")
-      .bind(data.title, data.description || null, data.script || null, data.channels || null, data.state, data.state === "programada" ? data.scheduledAt : null, data.id, context.session.userId)
-      .run();
-    if (!result.meta.changes) throw new Error("No se encontró la pieza.");
+
+    const next: TextFields = { title: data.title, description: data.description || null, script: data.script || null, channels: data.channels || null };
+    const statements = sameText(current, next) ? [] : snapshotStatements(db, userId, data.id, current);
+    const results = await db.batch([
+      db.prepare(`UPDATE content_items SET title = ?, description = ?, script = ?, channels = ?, state = ?, scheduled_at = ?,
+          publish_account_id = ?, schedule_status = ?, schedule_error = ?, schedule_claimed_at = NULL, updated_at = datetime('now') WHERE id = ? AND user_id = ?`)
+        .bind(next.title, next.description, next.script, next.channels, plan.state, plan.scheduledAt, plan.publishAccountId, plan.scheduleStatus, plan.scheduleError, data.id, userId),
+      ...statements,
+    ]);
+    if (!results[0].meta.changes) throw new Error("No se encontró la pieza.");
+    return { ok: true, state: plan.state };
+  });
+
+export const listContentVersionsFn = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator(z.object({ id: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    const { results } = await getDb()
+      .prepare("SELECT id, title, description, script, channels, created_at FROM content_versions WHERE content_id = ? AND user_id = ? ORDER BY created_at DESC, rowid DESC")
+      .bind(data.id, context.session.userId)
+      .all<ContentVersion>();
+    return results ?? [];
+  });
+
+export const restoreContentVersionFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ id: z.string().uuid(), versionId: z.string().uuid() }))
+  .handler(async ({ data, context }) => {
+    const db = getDb();
+    const userId = context.session.userId;
+    const [current, version] = await Promise.all([
+      db.prepare("SELECT title, description, script, channels FROM content_items WHERE id = ? AND user_id = ?").bind(data.id, userId).first<TextFields>(),
+      db.prepare("SELECT title, description, script, channels FROM content_versions WHERE id = ? AND content_id = ? AND user_id = ?").bind(data.versionId, data.id, userId).first<TextFields>(),
+    ]);
+    if (!current || !version) throw new Error("No se encontró esa versión.");
+    const statements = sameText(current, version) ? [] : snapshotStatements(db, userId, data.id, current);
+    await db.batch([
+      db.prepare("UPDATE content_items SET title = ?, description = ?, script = ?, channels = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?")
+        .bind(version.title, version.description, version.script, version.channels, data.id, userId),
+      ...statements,
+    ]);
     return { ok: true };
+  });
+
+// Copies a piece (text and file) as a new draft, e.g. to adapt the same video for another network.
+export const duplicateContentFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ id: z.string().uuid(), channels: z.string().trim().max(200).optional() }))
+  .handler(async ({ data, context }) => {
+    const db = getDb();
+    const userId = context.session.userId;
+    const source = await db.prepare(`SELECT ${contentSelect} FROM content_items WHERE id = ? AND user_id = ?`).bind(data.id, userId).first<ContentItem>();
+    if (!source) throw new Error("No se encontró la pieza.");
+
+    const id = newId();
+    let assetKey: string | null = null;
+    if (source.asset_key) {
+      try {
+        const object = await getAssets().get(source.asset_key);
+        if (object) {
+          const key = `users/${userId}/content/${id}/${newId()}`;
+          await getAssets().put(key, object.body, { httpMetadata: object.httpMetadata });
+          assetKey = key;
+        }
+      } catch {
+        assetKey = null;
+      }
+    }
+    const title = `${source.title} (copia)`.slice(0, 160);
+    await db.prepare(`INSERT INTO content_items (id, user_id, title, description, script, type, channels, asset_key, asset_name, asset_content_type, asset_size)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, userId, title, source.description, source.script, source.type, data.channels || source.channels, assetKey,
+        assetKey ? source.asset_name : null, assetKey ? source.asset_content_type : null, assetKey ? source.asset_size : null)
+      .run();
+    return { id, assetCopied: !!assetKey, hadAsset: !!source.asset_key };
   });
 
 export const deleteContentFn = createServerFn({ method: "POST" })

@@ -21,6 +21,7 @@ const TOOL_SCOPES: Record<string, string[]> = {
   complete_video_upload: ["nex:write"],
   abort_video_upload: ["nex:write"],
   schedule_content: ["nex:write"],
+  schedule_social_publish: ["nex:publish"],
   approve_video_content: ["nex:publish"],
   publish_social_video: ["nex:publish"],
   check_social_publish: ["nex:publish"],
