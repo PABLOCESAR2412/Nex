@@ -4,7 +4,9 @@ import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/rea
 import { beforeEach, vi } from "vitest";
 import { routeTree } from "./routeTree.gen";
 import { SessionShellSkeleton } from "./components/loading-skeletons";
+import { resetBrandCache } from "./components/brand-context";
 import { meFn } from "./lib/auth";
+import { listBrandsFn } from "./lib/brands";
 import { listContentFn } from "./lib/content";
 import { getPublishOverviewFn } from "./lib/publish-overview";
 import { listSocialAccountsFn } from "./lib/social";
@@ -22,6 +24,14 @@ vi.mock("./lib/user-admin-client", () => ({
   listRegisteredUsersFn: vi.fn().mockResolvedValue({ status: "not_configured" }),
 }));
 
+vi.mock("./lib/brands", () => ({
+  listBrandsFn: vi.fn().mockResolvedValue([]),
+  createBrandFn: vi.fn().mockResolvedValue({ id: "brand-new" }),
+  updateBrandFn: vi.fn().mockResolvedValue({ ok: true }),
+  archiveBrandFn: vi.fn().mockResolvedValue({ ok: true }),
+  assignSocialAccountBrandFn: vi.fn().mockResolvedValue({ ok: true, brandId: null }),
+}));
+
 vi.mock("./lib/social", () => ({ listSocialAccountsFn: vi.fn() }));
 vi.mock("./lib/publish-overview", () => ({ getPublishOverviewFn: vi.fn() }));
 vi.mock("./lib/content", async (importOriginal) => ({
@@ -37,7 +47,10 @@ function renderRoute(path: string) {
 
 describe("Nex views smoke", () => {
   beforeEach(() => {
+    resetBrandCache();
+    window.localStorage.removeItem("nex-brand");
     vi.mocked(meFn).mockReset().mockResolvedValue({ id: "test-user", name: "Pablo", email: "pablo@example.test", password_change_required: false });
+    vi.mocked(listBrandsFn).mockReset().mockResolvedValue([]);
     vi.mocked(listRegisteredUsersFn).mockReset().mockResolvedValue({ status: "not_configured" });
     vi.mocked(listSocialAccountsFn).mockReset().mockResolvedValue({ configured: { Instagram: false, TikTok: false, Buffer: false }, accounts: [] });
     vi.mocked(getPublishOverviewFn).mockReset().mockResolvedValue({ attention: [], awaiting: [], metrics: [] });
@@ -86,7 +99,7 @@ describe("Nex views smoke", () => {
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Cuentas" })).toBeInTheDocument());
   });
   it("keeps both providers and each account independently connectable", async () => {
-    const summary = { provider: "nex" as const, status: "conectada", connected_at: null, token_expires_at: null };
+    const summary = { brand_id: null, provider: "nex" as const, status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null };
     vi.mocked(listSocialAccountsFn).mockResolvedValue({
       configured: { Instagram: true, TikTok: true, Buffer: false },
       accounts: [
@@ -122,7 +135,7 @@ describe("Nex views smoke", () => {
     }
   });
   it("imports Buffer channels on request and keeps them separate from direct accounts", async () => {
-    const summary = { status: "conectada", connected_at: null, token_expires_at: null };
+    const summary = { brand_id: null, status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null };
     const configured = { Instagram: true, TikTok: false, Buffer: true };
     const direct = { ...summary, platform: "Instagram", provider: "nex", id: "ig-direct", handle: "@estudio" } as const;
     vi.mocked(listSocialAccountsFn)
@@ -155,7 +168,7 @@ describe("Nex views smoke", () => {
     }
   });
   it("requires confirmation and checks the specific Buffer destination selected in the library", async () => {
-    const account = { status: "conectada", connected_at: null, token_expires_at: null };
+    const account = { brand_id: null, status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null };
     vi.mocked(listSocialAccountsFn).mockResolvedValue({
       configured: { Instagram: true, TikTok: false, Buffer: true },
       accounts: [
@@ -165,7 +178,7 @@ describe("Nex views smoke", () => {
       ],
     });
     vi.mocked(listContentFn).mockResolvedValue([{
-      id: "video-id", title: "Video aprobado", description: "Texto guardado", script: null, type: "video",
+      id: "video-id", brand_id: null, title: "Video aprobado", description: "Texto guardado", script: null, type: "video",
       state: "aprobada", channels: null, asset_key: "private-key", asset_name: "video.mp4",
       asset_content_type: "video/mp4", asset_size: 100, scheduled_at: null, publish_account_id: null, schedule_status: null, schedule_error: null,
       created_at: "2026-11-26T10:00:00Z", updated_at: "2026-11-26T10:00:00Z",
@@ -177,6 +190,7 @@ describe("Nex views smoke", () => {
     vi.stubGlobal("fetch", fetch);
     try {
       renderRoute("/biblioteca");
+      fireEvent.click(await screen.findByRole("button", { name: "Abrir" }));
       const destination = await screen.findByRole("combobox", { name: "Cuenta de destino" });
       expect(within(destination).getByRole("option", { name: "Instagram · @estudio · Conexión directa" })).toBeInTheDocument();
       expect(within(destination).getByRole("option", { name: "Instagram · @estudio · Buffer" })).toBeInTheDocument();
@@ -229,8 +243,113 @@ describe("Nex views smoke", () => {
     expect(await screen.findByText("ana@example.test")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Sesiones activas" })).toBeInTheDocument();
   });
+  it("shows the active brand selector in the shell when brands exist", async () => {
+    vi.mocked(listBrandsFn).mockResolvedValue([
+      { id: "brand-1", name: "Estudio Norte", description: null, color: null, archived_at: null, created_at: "2026-12-01 10:00:00", content_count: 2, account_count: 1 },
+      { id: "brand-2", name: "Café Sur", description: "Canal secundario", color: "#a9c094", archived_at: null, created_at: "2026-12-02 10:00:00", content_count: 0, account_count: 0 },
+    ]);
+    renderRoute("/");
+    const select = await screen.findByRole("combobox", { name: "Marca activa" });
+    expect(within(select).getByRole("option", { name: "Todas las marcas" })).toBeInTheDocument();
+    expect(within(select).getByRole("option", { name: "Estudio Norte" })).toBeInTheDocument();
+    expect(within(select).getByRole("option", { name: "Café Sur" })).toBeInTheDocument();
+  });
   it("renders 404 for unknown route", async () => {
     renderRoute("/no-existe");
     await waitFor(() => expect(screen.getByText(/esta vista no existe/i)).toBeInTheDocument());
+  });
+  it("filters library items by the Sin fecha chip", async () => {
+    const base = {
+      brand_id: null, description: null, script: null, type: "video", channels: null,
+      asset_key: "key-1", asset_name: "clip.mp4", asset_content_type: "video/mp4", asset_size: 100,
+      publish_account_id: null, schedule_status: null, schedule_error: null,
+      created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-06T10:00:00Z",
+    };
+    vi.mocked(listContentFn).mockResolvedValue([
+      { ...base, id: "c-unscheduled", title: "Pieza sin fecha", state: "borrador", scheduled_at: null },
+      { ...base, id: "c-scheduled", title: "Pieza programada", state: "programada", scheduled_at: "2026-12-12T15:00:00Z" },
+      { ...base, id: "c-published", title: "Pieza publicada", state: "publicada", scheduled_at: null },
+    ]);
+    renderRoute("/biblioteca");
+    expect(await screen.findByText("Pieza sin fecha")).toBeInTheDocument();
+    expect(screen.getByText("Pieza programada")).toBeInTheDocument();
+    expect(screen.getByText("Pieza publicada")).toBeInTheDocument();
+
+    const chip = screen.getByRole("button", { name: /Sin fecha/i });
+    fireEvent.click(chip);
+    await waitFor(() => expect(chip).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByText("Pieza sin fecha")).toBeInTheDocument();
+    expect(screen.queryByText("Pieza programada")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pieza publicada")).not.toBeInTheDocument();
+  });
+  it("filters library items by the active brand stored in localStorage", async () => {
+    window.localStorage.setItem("nex-brand", "brand-1");
+    vi.mocked(listBrandsFn).mockResolvedValue([
+      { id: "brand-1", name: "Estudio Norte", description: null, color: null, archived_at: null, created_at: "2026-12-01 10:00:00", content_count: 1, account_count: 0 },
+      { id: "brand-2", name: "Café Sur", description: null, color: null, archived_at: null, created_at: "2026-12-02 10:00:00", content_count: 1, account_count: 0 },
+    ]);
+    const base = {
+      description: null, script: null, type: "video", state: "borrador", channels: null,
+      asset_key: null, asset_name: null, asset_content_type: null, asset_size: null,
+      scheduled_at: null, publish_account_id: null, schedule_status: null, schedule_error: null,
+      created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-06T10:00:00Z",
+    };
+    const allItems = [
+      { ...base, id: "c-b1", brand_id: "brand-1", title: "Video Norte" },
+      { ...base, id: "c-b2", brand_id: "brand-2", title: "Video Sur" },
+    ];
+    vi.mocked(listContentFn).mockImplementation(async (arg?: { data?: { brandId?: string | null } }) => {
+      const brandId = arg?.data?.brandId;
+      return brandId ? allItems.filter((item) => item.brand_id === brandId) : allItems;
+    });
+    renderRoute("/biblioteca");
+    expect(await screen.findByText("Video Norte")).toBeInTheDocument();
+    expect(screen.queryByText("Video Sur")).not.toBeInTheDocument();
+    expect(listContentFn).toHaveBeenCalledWith({ data: { brandId: "brand-1" } });
+  });
+  it("expands the editor when clicking Abrir and shows the Título field", async () => {
+    vi.mocked(listContentFn).mockResolvedValue([{
+      id: "c-edit", brand_id: null, title: "Pieza editable", description: null, script: null, type: "video",
+      state: "borrador", channels: null, asset_key: null, asset_name: null, asset_content_type: null, asset_size: null,
+      scheduled_at: null, publish_account_id: null, schedule_status: null, schedule_error: null,
+      created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-06T10:00:00Z",
+    }]);
+    renderRoute("/biblioteca");
+    expect(await screen.findByText("Pieza editable")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Título" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
+    expect(screen.getByRole("textbox", { name: "Título" })).toHaveValue("Pieza editable");
+    expect(screen.getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
+  });
+  it("shows ready-without-date section and destination handle in calendar, and filtered links on home", async () => {
+    const base = {
+      brand_id: null, description: null, script: null, type: "video", channels: "Instagram",
+      asset_key: "key-1", asset_name: "reel.mp4", asset_content_type: "video/mp4", asset_size: 100,
+      schedule_status: null, schedule_error: null,
+      created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-06T10:00:00Z",
+    };
+    vi.mocked(listSocialAccountsFn).mockResolvedValue({
+      configured: { Instagram: true, TikTok: false, Buffer: false },
+      accounts: [{
+        id: "ig-1", brand_id: null, platform: "Instagram", provider: "nex", handle: "@estudio_ig",
+        status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null,
+      }],
+    });
+    vi.mocked(listContentFn).mockResolvedValue([
+      { ...base, id: "c-sched", title: "Reel en agenda", state: "programada", scheduled_at: "2026-12-20T15:00:00Z", publish_account_id: "ig-1" },
+      { ...base, id: "c-ready", title: "Reel listo sin fecha", state: "aprobada", scheduled_at: null, publish_account_id: null },
+    ]);
+    renderRoute("/calendario");
+    expect(await screen.findByText("Instagram · @estudio_ig")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Listas sin fecha" })).toBeInTheDocument();
+    expect(screen.getByText("Reel listo sin fecha")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Ver listas para publicar en biblioteca/i })).toHaveAttribute("href", "/biblioteca?filtro=listas");
+  });
+  it("shows filtered library links for Sin fecha, Por revisar, and Con error on home", async () => {
+    renderRoute("/");
+    expect(await screen.findByRole("link", { name: /Sin fecha/i })).toHaveAttribute("href", "/biblioteca?filtro=sin_fecha");
+    expect(screen.getByRole("link", { name: /Por revisar/i })).toHaveAttribute("href", "/biblioteca?filtro=por_revisar");
+    expect(screen.getByRole("link", { name: /Con error/i })).toHaveAttribute("href", "/biblioteca?filtro=con_error");
   });
 });

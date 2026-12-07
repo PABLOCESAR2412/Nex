@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getAssets, getDb, newId } from "./db";
 import { authMiddleware } from "./auth";
+import { brandTargetError, ownedBrandId } from "./brands";
 import { planSchedule, type ScheduleCurrent } from "./content-schedule";
 
 export const CONTENT_STATES = ["borrador", "en_revision", "aprobada", "programada", "publicada"] as const;
@@ -10,6 +11,7 @@ export type ContentState = (typeof CONTENT_STATES)[number];
 
 export type ContentItem = {
   id: string;
+  brand_id: string | null;
   title: string;
   description: string | null;
   script: string | null;
@@ -37,29 +39,41 @@ export type ContentVersion = {
   created_at: string;
 };
 
-const contentSelect = "id, title, description, script, type, state, channels, asset_key, asset_name, asset_content_type, asset_size, scheduled_at, publish_account_id, schedule_status, schedule_error, created_at, updated_at";
+const contentSelect = "id, brand_id, title, description, script, type, state, channels, asset_key, asset_name, asset_content_type, asset_size, scheduled_at, publish_account_id, schedule_status, schedule_error, created_at, updated_at";
 const MAX_VERSIONS = 30;
 
 export const listContentFn = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => {
+  .validator(z.object({ brandId: z.string().min(1).max(64).nullable().optional() }).optional())
+  .handler(async ({ data, context }) => {
     const db = getDb();
-    const { results } = await db
-      .prepare(`SELECT ${contentSelect} FROM content_items WHERE user_id = ? ORDER BY updated_at DESC`)
-      .bind(context.session.userId)
+    const brandId = data?.brandId ?? null;
+    const sql = brandId
+      ? `SELECT ${contentSelect} FROM content_items WHERE user_id = ? AND brand_id = ? ORDER BY updated_at DESC`
+      : `SELECT ${contentSelect} FROM content_items WHERE user_id = ? ORDER BY updated_at DESC`;
+    const statement = db.prepare(sql);
+    const { results } = await (brandId ? statement.bind(context.session.userId, brandId) : statement.bind(context.session.userId))
       .all<ContentItem>();
     return (results ?? []).map((r: ContentItem) => ({ ...r }));
   });
 
 export const createContentFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ title: z.string().trim().min(1).max(160), description: z.string().trim().max(4000).optional(), script: z.string().max(20000).optional(), type: z.string().trim().min(1).max(40).optional(), channels: z.string().trim().max(200).optional() }))
+  .validator(z.object({
+    title: z.string().trim().min(1).max(160),
+    description: z.string().trim().max(4000).optional(),
+    script: z.string().max(20000).optional(),
+    type: z.string().trim().min(1).max(40).optional(),
+    channels: z.string().trim().max(200).optional(),
+    brandId: z.string().min(1).max(64).nullable().optional(),
+  }))
   .handler(async ({ data, context }) => {
     const db = getDb();
+    const brandId = await ownedBrandId(db, context.session.userId, data.brandId);
     const id = newId();
     await db
-      .prepare("INSERT INTO content_items (id, user_id, title, description, script, type, channels) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, context.session.userId, data.title, data.description ?? null, data.script ?? null, data.type ?? "video", data.channels ?? null)
+      .prepare("INSERT INTO content_items (id, user_id, brand_id, title, description, script, type, channels) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, context.session.userId, brandId, data.title, data.description ?? null, data.script ?? null, data.type ?? "video", data.channels ?? null)
       .run();
     return { id };
   });
@@ -91,16 +105,18 @@ export const updateContentFn = createServerFn({ method: "POST" })
     state: z.enum(CONTENT_STATES),
     scheduledAt: z.string().datetime().nullable(),
     publishAccountId: z.string().min(1).max(64).nullable().optional(),
+    brandId: z.string().min(1).max(64).nullable().optional(),
   }))
   .handler(async ({ data, context }) => {
     const db = getDb();
     const userId = context.session.userId;
     const current = await db
-      .prepare("SELECT title, description, script, channels, state, scheduled_at, publish_account_id, schedule_status, schedule_error, asset_key, asset_content_type FROM content_items WHERE id = ? AND user_id = ?")
+      .prepare("SELECT brand_id, title, description, script, channels, state, scheduled_at, publish_account_id, schedule_status, schedule_error, asset_key, asset_content_type FROM content_items WHERE id = ? AND user_id = ?")
       .bind(data.id, userId)
-      .first<TextFields & ScheduleCurrent & { asset_key: string | null; asset_content_type: string | null }>();
+      .first<TextFields & ScheduleCurrent & { brand_id: string | null; asset_key: string | null; asset_content_type: string | null }>();
     if (!current) throw new Error("No se encontró la pieza.");
 
+    const nextBrandId = data.brandId !== undefined ? await ownedBrandId(db, userId, data.brandId) : current.brand_id;
     const publishAccountId = data.state === "programada" ? data.publishAccountId ?? null : null;
     const plan = planSchedule(current, { state: data.state, scheduledAt: data.scheduledAt, publishAccountId });
     if ("error" in plan) throw new Error(plan.error);
@@ -114,14 +130,16 @@ export const updateContentFn = createServerFn({ method: "POST" })
         .bind(plan.publishAccountId, userId)
         .first();
       if (!account) throw new Error("Elige una cuenta conectada para publicar.");
+      const brandError = await brandTargetError(db, userId, data.id, plan.publishAccountId, nextBrandId);
+      if (brandError) throw new Error(brandError);
     }
 
     const next: TextFields = { title: data.title, description: data.description || null, script: data.script || null, channels: data.channels || null };
     const statements = sameText(current, next) ? [] : snapshotStatements(db, userId, data.id, current);
     const results = await db.batch([
-      db.prepare(`UPDATE content_items SET title = ?, description = ?, script = ?, channels = ?, state = ?, scheduled_at = ?,
+      db.prepare(`UPDATE content_items SET brand_id = ?, title = ?, description = ?, script = ?, channels = ?, state = ?, scheduled_at = ?,
           publish_account_id = ?, schedule_status = ?, schedule_error = ?, schedule_claimed_at = NULL, updated_at = datetime('now') WHERE id = ? AND user_id = ?`)
-        .bind(next.title, next.description, next.script, next.channels, plan.state, plan.scheduledAt, plan.publishAccountId, plan.scheduleStatus, plan.scheduleError, data.id, userId),
+        .bind(nextBrandId, next.title, next.description, next.script, next.channels, plan.state, plan.scheduledAt, plan.publishAccountId, plan.scheduleStatus, plan.scheduleError, data.id, userId),
       ...statements,
     ]);
     if (!results[0].meta.changes) throw new Error("No se encontró la pieza.");
@@ -184,9 +202,9 @@ export const duplicateContentFn = createServerFn({ method: "POST" })
       }
     }
     const title = `${source.title} (copia)`.slice(0, 160);
-    await db.prepare(`INSERT INTO content_items (id, user_id, title, description, script, type, channels, asset_key, asset_name, asset_content_type, asset_size)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(id, userId, title, source.description, source.script, source.type, data.channels || source.channels, assetKey,
+    await db.prepare(`INSERT INTO content_items (id, user_id, brand_id, title, description, script, type, channels, asset_key, asset_name, asset_content_type, asset_size)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, userId, source.brand_id, title, source.description, source.script, source.type, data.channels || source.channels, assetKey,
         assetKey ? source.asset_name : null, assetKey ? source.asset_content_type : null, assetKey ? source.asset_size : null)
       .run();
     return { id, assetCopied: !!assetKey, hadAsset: !!source.asset_key };

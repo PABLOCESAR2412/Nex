@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useBrands } from "./brand-context";
 import { Icon, PrototypeNotice, StudioShell } from "./studio-shell";
 import { SkeletonRows } from "./loading-skeletons";
 import { PageSection, stateLabels } from "./studio-ui";
 import { listContentFn, type ContentItem, type ContentState } from "../lib/content";
+import { listSocialAccountsFn, type SocialAccountSummary } from "../lib/social";
 
 function dateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -15,20 +18,36 @@ function mondayOf(date: Date) {
   return monday;
 }
 
-export function CalendarPage() {
+function CalendarContent() {
+  const { activeBrandId } = useBrands();
   const [items, setItems] = useState<ContentItem[]>([]);
+  const [accounts, setAccounts] = useState<SocialAccountSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [monthOffset, setMonthOffset] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-    listContentFn()
+    setLoading(true);
+    listContentFn(activeBrandId ? { data: { brandId: activeBrandId } } : undefined)
       .then((result) => { if (!cancelled) setItems(result); })
       .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : "No se pudo cargar el calendario."); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
+  }, [activeBrandId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    listSocialAccountsFn()
+      .then((result) => { if (!cancelled) setAccounts(result.accounts); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
   }, []);
+
+  const scopedItems = useMemo(
+    () => (activeBrandId ? items.filter((item) => item.brand_id === activeBrandId) : items),
+    [items, activeBrandId],
+  );
 
   const today = new Date();
   const monthStart = new Date(today.getFullYear(), today.getMonth() + monthOffset, 1);
@@ -40,15 +59,18 @@ export function CalendarPage() {
     const date = new Date(gridStart);
     date.setDate(date.getDate() + index);
     const key = dateKey(date);
-    const events = items
+    const events = scopedItems
       .filter((item) => item.scheduled_at && dateKey(new Date(item.scheduled_at)) === key)
       .sort((a, b) => (a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? ""));
     return { date, key, events };
   });
   const monthLabel = monthStart.toLocaleDateString("es-EC", { month: "long", year: "numeric" });
-  const scheduled = items.filter((item) => item.scheduled_at).sort((a, b) => (a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? ""));
+  const scheduled = scopedItems
+    .filter((item) => item.scheduled_at)
+    .sort((a, b) => (a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? ""));
+  const readyUnscheduled = scopedItems.filter((item) => item.state === "aprobada" && !item.scheduled_at);
 
-  return <StudioShell active="calendario">
+  return <>
     <PageIntroWrapper />
     <PrototypeNotice>Las fechas y publicaciones programadas se cargan desde tu biblioteca. Si eliges una cuenta al programar, Nex publica automáticamente a esa hora.</PrototypeNotice>
     {error && <p className="content-feedback" role="alert">{error}</p>}
@@ -80,8 +102,11 @@ export function CalendarPage() {
       {loading ? <SkeletonRows count={3} label="Cargando publicaciones programadas" variant="compact" /> : scheduled.length === 0 ? <p className="content-empty">Todavía no hay piezas programadas. Añade una fecha desde la biblioteca.</p> : <ul className="schedule-list">
         {scheduled.map((item) => {
           const date = new Date(item.scheduled_at!);
-          const scheduleNote = item.schedule_error ? `Error: ${item.schedule_error}`
-            : item.publish_account_id ? "Publicación automática activa" : (item.channels || "Sin canal asignado");
+          const targetAccount = item.publish_account_id ? accounts.find((account) => account.id === item.publish_account_id) : undefined;
+          const accountText = targetAccount ? `${targetAccount.platform} · ${targetAccount.handle}` : "Publicación automática activa";
+          const scheduleNote = item.schedule_error
+            ? `${targetAccount ? `${targetAccount.handle} · ` : ""}Error: ${item.schedule_error}`
+            : item.publish_account_id ? accountText : (item.channels || "Sin canal asignado");
           return <li className="schedule-row" key={item.id}>
             <div className="schedule-date"><strong>{date.toLocaleDateString("es-EC", { weekday: "short", day: "numeric", month: "short" })}</strong><span>{date.toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit" })}</span></div>
             <div className="schedule-title"><strong>{item.title}</strong><small>{scheduleNote}</small></div>
@@ -90,7 +115,23 @@ export function CalendarPage() {
         })}
       </ul>}
     </PageSection>
-  </StudioShell>;
+    <PageSection title="Listas sin fecha" detail="Piezas aprobadas que aún no tienen fecha asignada en el calendario.">
+      {loading ? <SkeletonRows count={2} label="Cargando piezas listas sin fecha" variant="compact" /> : readyUnscheduled.length === 0 ? <p className="content-empty">No hay piezas aprobadas sin fecha.</p> : <ul className="schedule-list">
+        {readyUnscheduled.map((item) => (
+          <li className="schedule-row" key={item.id}>
+            <div className="schedule-date"><strong>Sin fecha</strong><span>{item.channels || "Sin canal asignado"}</span></div>
+            <div className="schedule-title"><strong>{item.title}</strong><small>{item.asset_name ?? "Sin archivo adjunto"}</small></div>
+            <span className="schedule-state"><i />{stateLabels[item.state as ContentState] ?? item.state}</span>
+          </li>
+        ))}
+      </ul>}
+      <Link className="text-link" to="/biblioteca" search={{ filtro: "listas" } as never}>Ver listas para publicar en biblioteca <span aria-hidden="true">↗</span></Link>
+    </PageSection>
+  </>;
+}
+
+export function CalendarPage() {
+  return <StudioShell active="calendario"><CalendarContent /></StudioShell>;
 }
 
 function PageIntroWrapper() {

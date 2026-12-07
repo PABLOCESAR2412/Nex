@@ -940,3 +940,122 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
   .skeleton-pulse { animation: none; background-position: 50% 0; }
   ::view-transition-old(studio-content), ::view-transition-new(studio-content), ::view-transition-old(studio-breadcrumb), ::view-transition-new(studio-breadcrumb) { animation: none !important; }
 }
+
+/* Fase B2: Biblioteca (chips de filtro, filas compactas, chip de marca) e indicadores de inicio */
+.overview-strip-links { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.overview-strip-links .overview-item { padding: 8px 18px; border-radius: 10px; transition: background .16s ease; }
+.overview-strip-links .overview-item:nth-child(3) { border-right: 1px solid var(--line); }
+.overview-strip-links .overview-item:last-child { border-right: 0; }
+.overview-link:hover { background: rgb(169 192 148 / 6%); }
+
+.library-toolbar-with-brand { grid-template-columns: minmax(180px, 1.1fr) minmax(160px, .9fr) minmax(150px, .7fr) auto; }
+.library-brand-select,
+.library-sort select {
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--pine-850);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+}
+
+.library-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  margin-top: 16px;
+}
+
+.library-controls .filter-group { flex: 1 1 420px; padding: 2px 0; }
+.library-controls .filter-chip { cursor: pointer; transition: border-color .16s ease, background .16s ease, color .16s ease; }
+.library-controls .filter-chip:hover { border-color: var(--line); color: var(--ivory); }
+.library-controls .filter-chip[aria-pressed="true"] { border-color: var(--line-strong); background: var(--pine-700); color: var(--ivory); }
+
+.library-sort { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 10px; }
+.library-sort select { height: 34px; }
+
+.library-row-compact {
+  display: block;
+  min-height: 0;
+  padding: 13px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.library-compact-summary {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.library-row-compact .asset-monogram { width: 56px; height: 60px; font-size: 22px; }
+
+.library-compact-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.library-row-toggle {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.library-row-toggle:hover { border-color: var(--sage-400); color: var(--ivory); }
+
+.library-editor-panel {
+  margin-top: 14px;
+  padding: 16px 0 6px 70px;
+  border-top: 1px solid var(--line);
+}
+
+.brand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--pine-800);
+  color: var(--sage-300);
+  font-size: 9px;
+}
+.brand-chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--sage-400); }
+
+.library-warning {
+  padding: 3px 8px;
+  border: 1px solid rgb(214 170 162 / 30%);
+  border-radius: 999px;
+  color: #e4b9ac;
+  font-size: 9px;
+}
+
+:root[data-theme="light"] .library-brand-select,
+:root[data-theme="light"] .library-sort select { background: #fff; border-color: var(--line-strong); color: var(--text); }
+:root[data-theme="light"] .library-controls .filter-chip[aria-pressed="true"] { background: #dceadd; color: #193521; }
+:root[data-theme="light"] .brand-chip { background: #eef4ed; color: #234e2d; }
+:root[data-theme="light"] .library-warning { border-color: rgb(153 74 59 / 30%); color: #8a382a; }
+
+@media (max-width: 960px) {
+  .overview-strip-links { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 0; }
+  .overview-strip-links .overview-item { border-right: 0; }
+  .library-toolbar-with-brand { grid-template-columns: 1fr 1fr; }
+}
+
+@media (max-width: 640px) {
+  .overview-strip-links { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .library-toolbar-with-brand { grid-template-columns: 1fr; }
+  .library-compact-summary { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; }
+  .library-row-compact .asset-monogram { width: 44px; height: 48px; font-size: 18px; }
+  .library-editor-panel { padding-left: 0; }
+}

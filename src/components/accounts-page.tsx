@@ -1,41 +1,118 @@
-import { useEffect, useState } from "react";
-import { Icon, PageIntro, StudioShell } from "./studio-shell";
-import { SkeletonRows } from "./loading-skeletons";
-import { accountLabel, providerLabel, SocialIcon } from "./studio-ui";
+import { useEffect, useMemo, useState } from "react";
+import { assignSocialAccountBrandFn } from "../lib/brands";
 import { listSocialAccountsFn, type SocialAccountSummary, type SocialPlatform } from "../lib/social";
+import { describeHealth, verifySocialAccountFn, verifySocialAccountsFn } from "../lib/social-health";
+import { useBrands } from "./brand-context";
+import { SkeletonRows } from "./loading-skeletons";
+import { Icon, StudioShell } from "./studio-shell";
+import { accountLabel, providerLabel, SocialIcon } from "./studio-ui";
 
-function SocialAccountRow({ account, label, actions }: {
+function SocialAccountRow({
+  account,
+  label,
+  brandHint,
+  brands,
+  busy,
+  verifying,
+  onBrandChange,
+  onVerify,
+  actions,
+}: {
   account: SocialAccountSummary;
   label: string;
+  brandHint: string | null;
+  brands: Array<{ id: string; name: string }>;
+  busy: boolean;
+  verifying: boolean;
+  onBrandChange: (brandId: string | null) => void;
+  onVerify: () => void;
   actions?: React.ReactNode;
 }) {
   const instagram = account.platform === "Instagram";
   const viaBuffer = account.provider === "buffer";
   const expired = !viaBuffer && instagram && !!account.token_expires_at && Date.parse(account.token_expires_at) <= Date.now();
   const connected = account.status === "conectada" && !expired;
-  const status = account.status === "requiere_atencion" ? "Requiere atención" : expired ? "Autorización vencida" : connected ? "Conectada" : "Desconectada";
-  return <li>
-    <div className="account-row">
-      <div className={`account-social account-social-${account.platform.toLowerCase()}`}><SocialIcon platform={account.platform} /></div>
-      <div className="account-identity">
-        <strong title={label}>{label}</strong>
-        <span>{account.platform} · {providerLabel(account)}</span>
+  const status = account.status === "requiere_atencion"
+    ? "Requiere atención"
+    : expired
+      ? "Autorización vencida"
+      : connected
+        ? "Conectada"
+        : "Desconectada";
+  const healthText = describeHealth(account);
+
+  return (
+    <li>
+      <div className="account-row">
+        <div className={`account-social account-social-${account.platform.toLowerCase()}`}>
+          <SocialIcon platform={account.platform} />
+        </div>
+        <div className="account-identity">
+          <strong title={label}>{label}</strong>
+          <span>{account.platform} · {providerLabel(account)}</span>
+          {brandHint && <span className="account-status-muted">{brandHint}</span>}
+        </div>
+        <div className="account-purpose">{viaBuffer ? "Publicaciones" : instagram ? "Reels" : "Borradores de video"}</div>
+        <span className={`account-status${connected ? "" : " account-status-muted"}`}><i />{status}</span>
       </div>
-      <div className="account-purpose">{viaBuffer ? "Publicaciones" : instagram ? "Reels" : "Borradores de video"}</div>
-      <span className={`account-status${connected ? "" : " account-status-muted"}`}><i />{status}</span>
-    </div>
-    {actions && <div className="account-disconnect-row">{actions}</div>}
-  </li>;
+      <div className="account-disconnect-row">
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+          <span>{healthText}</span>
+          {viaBuffer && account.status === "requiere_atencion" && (
+            <span>Revisa la conexión en Buffer y sincroniza de nuevo.</span>
+          )}
+        </div>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px" }}>
+          <select
+            aria-label={`Marca de ${label}`}
+            className="mcp-client-select"
+            style={{ width: "auto", minHeight: 30, padding: "0 8px", fontSize: 10 }}
+            value={account.brand_id ?? ""}
+            disabled={busy}
+            onChange={(event) => onBrandChange(event.target.value || null)}
+          >
+            <option value="">Sin marca</option>
+            {brands.map((brand) => (
+              <option key={brand.id} value={brand.id}>{brand.name}</option>
+            ))}
+          </select>
+          {account.status !== "desconectada" && (
+            <button className="quiet-button" type="button" disabled={busy} onClick={onVerify}>
+              {verifying ? "Verificando…" : "Verificar"}
+            </button>
+          )}
+          {actions}
+        </div>
+      </div>
+    </li>
+  );
 }
 
-export function AccountsPage() {
+function AccountsContent() {
+  const { brands, activeBrandId, refreshBrands } = useBrands();
   const [connections, setConnections] = useState<Awaited<ReturnType<typeof listSocialAccountsFn>> | null>(null);
   const [accountError, setAccountError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [syncingBuffer, setSyncingBuffer] = useState(false);
-  const bufferAccounts = connections?.accounts.filter((account) => account.provider === "buffer") ?? [];
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [verifyingAll, setVerifyingAll] = useState(false);
+  const [assigningBrandId, setAssigningBrandId] = useState<string | null>(null);
+
+  const brandNameById = useMemo(
+    () => new Map(brands.map((brand) => [brand.id, brand.name])),
+    [brands],
+  );
+  const visibleAccounts = useMemo(() => {
+    const all = connections?.accounts ?? [];
+    if (!activeBrandId) return all;
+    return all.filter((account) => account.brand_id === activeBrandId || account.brand_id === null);
+  }, [connections, activeBrandId]);
+
+  const bufferAccounts = visibleAccounts.filter((account) => account.provider === "buffer");
   const platforms: SocialPlatform[] = ["Instagram", "TikTok"];
+  const busy = syncingBuffer || disconnecting !== null || verifyingAll || verifyingId !== null || assigningBrandId !== null;
+  const hasVerifiableAccounts = visibleAccounts.some((account) => account.status !== "desconectada");
 
   useEffect(() => {
     let cancelled = false;
@@ -65,6 +142,20 @@ export function AccountsPage() {
     }
     return () => { cancelled = true; };
   }, []);
+
+  function brandHintFor(account: SocialAccountSummary): string | null {
+    if (activeBrandId) {
+      return account.brand_id === null ? "Asigna una marca a esta cuenta" : null;
+    }
+    if (brands.length === 0) return null;
+    const name = account.brand_id ? brandNameById.get(account.brand_id) : null;
+    return name ? `Marca: ${name}` : "Sin marca";
+  }
+
+  function connectHref(provider: string) {
+    const base = `/api/social/${provider}/connect`;
+    return activeBrandId ? `${base}?brand=${encodeURIComponent(activeBrandId)}` : base;
+  }
 
   async function disconnectAccount(account: SocialAccountSummary, label: string) {
     const viaBuffer = account.provider === "buffer";
@@ -115,8 +206,102 @@ export function AccountsPage() {
     }
   }
 
-  return <StudioShell active="cuentas">
-    <PageIntro title="Cuentas" subtitle="Conecta cada perfil donde quieres compartir tus videos." />
+  async function assignBrand(account: SocialAccountSummary, label: string, nextBrandId: string | null) {
+    if ((account.brand_id ?? null) === nextBrandId) return;
+    setAssigningBrandId(account.id);
+    setAccountError(null);
+    setNotice(null);
+    try {
+      const result = await assignSocialAccountBrandFn({ data: { accountId: account.id, brandId: nextBrandId } });
+      const refreshedAccounts = await listSocialAccountsFn().catch(() => null);
+      if (refreshedAccounts) {
+        setConnections(refreshedAccounts);
+      } else {
+        setConnections((current) => current && {
+          ...current,
+          accounts: current.accounts.map((row) => row.id === account.id ? { ...row, brand_id: result.brandId } : row),
+        });
+      }
+      await refreshBrands();
+      const brandName = result.brandId ? brandNameById.get(result.brandId) : null;
+      setNotice(brandName ? `${label} ahora pertenece a «${brandName}».` : `${label} quedó sin marca.`);
+    } catch (error) {
+      setAccountError(error instanceof Error ? error.message : "No se pudo asignar la marca a la cuenta.");
+    } finally {
+      setAssigningBrandId(null);
+    }
+  }
+
+  async function verifyAccount(account: SocialAccountSummary, label: string) {
+    setVerifyingId(account.id);
+    setAccountError(null);
+    setNotice(null);
+    try {
+      const updated = await verifySocialAccountFn({ data: { accountId: account.id } });
+      setConnections((current) => current && {
+        ...current,
+        accounts: current.accounts.map((row) => row.id === account.id ? { ...row, ...updated } : row),
+      });
+      setNotice(
+        updated.status === "conectada" && !updated.last_error
+          ? `${label} verificada correctamente.`
+          : updated.last_error
+            ? `${label}: ${updated.last_error}`
+            : `${label} requiere atención.`,
+      );
+    } catch (error) {
+      setAccountError(error instanceof Error ? error.message : "No se pudo verificar la cuenta.");
+    } finally {
+      setVerifyingId(null);
+    }
+  }
+
+  async function verifyAllAccounts() {
+    setVerifyingAll(true);
+    setAccountError(null);
+    setNotice(null);
+    try {
+      const results = await verifySocialAccountsFn({ data: { brandId: activeBrandId ?? null } });
+      const byId = new Map(results.map((item) => [item.id, item]));
+      setConnections((current) => current && {
+        ...current,
+        accounts: current.accounts.map((row) => {
+          const updated = byId.get(row.id);
+          return updated ? { ...row, ...updated } : row;
+        }),
+      });
+      const issues = results.filter((item) => item.status === "requiere_atencion" || item.last_error).length;
+      setNotice(
+        results.length === 0
+          ? "No hay cuentas activas para verificar."
+          : issues === 0
+            ? `Se verificaron ${results.length} ${results.length === 1 ? "cuenta" : "cuentas"} correctamente.`
+            : `Se verificaron ${results.length} ${results.length === 1 ? "cuenta" : "cuentas"}; ${issues} con avisos.`,
+      );
+    } catch (error) {
+      setAccountError(error instanceof Error ? error.message : "No se pudieron verificar las cuentas.");
+    } finally {
+      setVerifyingAll(false);
+    }
+  }
+
+  return <>
+    <section className="page-intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">Cuentas</h1>
+        <p className="welcome-subtitle">Conecta cada perfil donde quieres compartir tus videos.</p>
+      </div>
+      {connections && (
+        <button
+          className="quiet-button"
+          type="button"
+          disabled={busy || !hasVerifiableAccounts}
+          onClick={() => void verifyAllAccounts()}
+        >
+          {verifyingAll ? "Verificando…" : "Verificar todas"}
+        </button>
+      )}
+    </section>
     {notice && <p className="content-feedback" role="status">{notice}</p>}
     {accountError && <p className="content-feedback" role="alert">{accountError}</p>}
     {!connections && !accountError && <SkeletonRows count={2} label="Cargando cuentas conectadas" variant="compact" />}
@@ -127,7 +312,7 @@ export function AccountsPage() {
           <strong>Buffer (vía recomendada)</strong>
           <p>Centraliza Instagram y TikTok sin esperar auditorías individuales de cada plataforma.</p>
         </div>
-        {connections.configured.Buffer && <button className="primary-button" type="button" disabled={syncingBuffer || disconnecting !== null} onClick={() => void syncBuffer()}>
+        {connections.configured.Buffer && <button className="primary-button" type="button" disabled={busy} onClick={() => void syncBuffer()}>
           {syncingBuffer ? "Sincronizando…" : "Sincronizar canales"}
         </button>}
       </div>
@@ -140,20 +325,30 @@ export function AccountsPage() {
         : <ul className="account-list">
           {bufferAccounts.map((account) => {
             const label = accountLabel(account, bufferAccounts);
-            return <SocialAccountRow key={account.id} account={account} label={label} actions={account.status !== "desconectada" && <>
-              {account.status === "requiere_atencion" && <span>Revisa la conexión en Buffer y sincroniza de nuevo.</span>}
-              <button className="quiet-button" type="button" disabled={syncingBuffer || disconnecting !== null} onClick={() => void disconnectAccount(account, label)}>
-                {disconnecting === account.id ? "Desvinculando…" : `Desvincular ${label}`}
-              </button>
-            </>} />;
+            return <SocialAccountRow
+              key={account.id}
+              account={account}
+              label={label}
+              brandHint={brandHintFor(account)}
+              brands={brands}
+              busy={busy}
+              verifying={verifyingId === account.id}
+              onBrandChange={(brandId) => void assignBrand(account, label, brandId)}
+              onVerify={() => void verifyAccount(account, label)}
+              actions={account.status !== "desconectada" && (
+                <button className="quiet-button" type="button" disabled={busy} onClick={() => void disconnectAccount(account, label)}>
+                  {disconnecting === account.id ? "Desvinculando…" : `Desvincular ${label}`}
+                </button>
+              )}
+            />;
           })}
         </ul>}
     </section>}
     {connections && platforms.map((platform) => {
       const provider = platform.toLowerCase();
       const instagram = platform === "Instagram";
-      const accounts = connections.accounts.filter((account) => account.provider === "nex" && account.platform === platform);
-      const endpoint = `/api/social/${provider}/connect`;
+      const accounts = visibleAccounts.filter((account) => account.provider === "nex" && account.platform === platform);
+      const endpoint = connectHref(provider);
       const action = accounts.length ? "Añadir cuenta" : `Conectar ${platform}`;
       return <section key={platform} aria-label={`Cuentas de ${platform}`}>
         <div className="account-overview">
@@ -161,7 +356,14 @@ export function AccountsPage() {
           <div>
             <strong>{platform}</strong>
             <p>{instagram ? "Publica Reels en cuentas profesionales." : "Envía videos a la bandeja para completarlos en TikTok."}</p>
-            {connections.configured[platform] && accounts.length > 0 && <p>Para añadir otro perfil, cambia de cuenta en {platform} y pulsa Añadir cuenta.</p>}
+            {!instagram && <p>Modo: bandeja de borradores (terminas la publicación en la app de TikTok).</p>}
+            {connections.configured[platform] && accounts.length > 0 && (
+              <p>
+                {instagram
+                  ? "Instagram pedirá iniciar sesión de nuevo: entra con el otro perfil profesional."
+                  : "Para añadir otro perfil, cierra sesión en tiktok.com o cambia de cuenta en la pantalla de autorización."}
+              </p>
+            )}
           </div>
           {connections.configured[platform] && <a className="primary-button" href={endpoint} aria-label={accounts.length ? `Añadir cuenta de ${platform}` : action}>
             <Icon><path d="M12 5v14M5 12h14" /></Icon><span>{action}</span>
@@ -176,13 +378,34 @@ export function AccountsPage() {
             const label = accountLabel(account, accounts);
             const connected = account.status === "conectada";
             const expired = instagram && !!account.token_expires_at && Date.parse(account.token_expires_at) <= Date.now();
-            return <SocialAccountRow key={account.id} account={account} label={label} actions={(connected || connections.configured[platform]) && <>
-                {connections.configured[platform] && (!connected || expired) && <a href={endpoint} className="quiet-button" aria-label={`Volver a conectar ${label} en ${platform}`}>Volver a conectar</a>}
-                {connected && <button className="quiet-button" type="button" disabled={disconnecting !== null || syncingBuffer} onClick={() => void disconnectAccount(account, label)}>{disconnecting === account.id ? "Desconectando…" : `Desconectar ${label}`}</button>}
-              </>} />;
+            return <SocialAccountRow
+              key={account.id}
+              account={account}
+              label={label}
+              brandHint={brandHintFor(account)}
+              brands={brands}
+              busy={busy}
+              verifying={verifyingId === account.id}
+              onBrandChange={(brandId) => void assignBrand(account, label, brandId)}
+              onVerify={() => void verifyAccount(account, label)}
+              actions={(connected || connections.configured[platform]) && <>
+                {connections.configured[platform] && (!connected || expired) && (
+                  <a href={endpoint} className="quiet-button" aria-label={`Volver a conectar ${label} en ${platform}`}>Volver a conectar</a>
+                )}
+                {connected && (
+                  <button className="quiet-button" type="button" disabled={busy} onClick={() => void disconnectAccount(account, label)}>
+                    {disconnecting === account.id ? "Desconectando…" : `Desconectar ${label}`}
+                  </button>
+                )}
+              </>}
+            />;
           })}
         </ul>}
       </section>;
     })}
-  </StudioShell>;
+  </>;
+}
+
+export function AccountsPage() {
+  return <StudioShell active="cuentas"><AccountsContent /></StudioShell>;
 }

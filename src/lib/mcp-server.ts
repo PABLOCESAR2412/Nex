@@ -1,19 +1,37 @@
 import { McpServer, requireScopes, type AuthInfo, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod/v4";
+import { brandTargetError, ownedBrandId } from "./brands";
 import { getAssets, getDb, getRuntimeEnv, newId } from "./db";
 import { callPublishHandler, type PublishPayload } from "./social-publish";
 import { randomSecret, sha256Hex } from "./instagram";
 import { canReplaceVideoAssetSql } from "./content-asset-guard";
+import { LIBRARY_FILTERS, matchesLibraryFilter, type LibraryFilterItem } from "./library-filters";
 import type { SocialPlatformKey, SocialProvider } from "./publish-state";
 import { planSchedule, type ScheduleCurrent } from "./content-schedule";
 
-const SERVER_INSTRUCTIONS = "Crea una pieza con create_content, con su título y descripción. Adjunta el archivo con start_video_upload, envía las partes directamente por HTTP PUT desde el equipo que tiene el video y termina con complete_video_upload. Usa list_social_accounts para consultar la plataforma, cuenta y proveedor de destino (Nex o Buffer). Si el usuario aprueba la pieza, usa approve_video_content. Publicar o enviar un video a una plataforma externa requiere la confirmación explícita del usuario para esa cuenta.";
+const SERVER_INSTRUCTIONS = "Crea una pieza con create_content, con su título y descripción. Si el usuario trabaja con varias marcas, usa list_brands y pasa brand_id al crear o listar. Nunca publiques una pieza en una cuenta de otra marca. Adjunta el archivo con start_video_upload, envía las partes directamente por HTTP PUT desde el equipo que tiene el video y termina con complete_video_upload. Usa list_social_accounts para consultar la plataforma, cuenta y proveedor de destino (Nex o Buffer). Si el usuario aprueba la pieza, usa approve_video_content. Publicar o enviar un video a una plataforma externa requiere la confirmación explícita del usuario para esa cuenta.";
 const VIDEO_PART_SIZE = 8 * 1024 * 1024;
 const MAX_VIDEO_SIZE = 1024 * 1024 * 1024;
 
 const socialPlatform = z.enum(["instagram", "tiktok"]);
 type SocialPlatform = SocialPlatformKey;
 const socialProvider = z.enum(["nex", "buffer"]);
+const brandIdSchema = z.string().min(1).max(64);
+type ContentListRow = LibraryFilterItem & {
+  id: string;
+  brand_id: string | null;
+  title: string;
+  description: string | null;
+  script: string | null;
+  type: string;
+  channels: string | null;
+  asset_name: string | null;
+  asset_content_type: string | null;
+  asset_size: number | null;
+  publish_account_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
 
 function configuredBufferOrganization() {
   const { BUFFER_API_KEY, BUFFER_ORGANIZATION_ID } = getRuntimeEnv();
@@ -168,22 +186,63 @@ async function checkSocialPublish(
 }
 
 export function createNexMcpServer(context: NexMcpContext) {
-  const server = new McpServer({ name: "nex", version: "1.1.0" }, { instructions: SERVER_INSTRUCTIONS });
+  const server = new McpServer({ name: "nex", version: "1.2.0" }, { instructions: SERVER_INSTRUCTIONS });
   const userId = userIdFrom(context);
   const request = context.requestInfo;
 
-  server.registerTool("list_content", {
-    title: "List Nex content",
-    description: "Lista las piezas del estudio autenticado, incluidos su estado y datos del archivo adjunto.",
+  server.registerTool("list_brands", {
+    title: "List Nex brands",
+    description: "Lista las marcas activas del estudio con su conteo de piezas y cuentas conectadas.",
     inputSchema: z.object({}).strict(),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     scopeChallenge: requireScopes("nex:read"),
   }, async () => {
     try {
       const { results } = await getDb().prepare(
-        "SELECT id, title, description, script, type, state, channels, asset_name, asset_content_type, asset_size, scheduled_at, publish_account_id, schedule_status, schedule_error, created_at, updated_at FROM content_items WHERE user_id = ? ORDER BY updated_at DESC",
-      ).bind(userId).all();
-      return result(results ?? []);
+        `SELECT b.id, b.name, b.description, b.color,
+           (SELECT COUNT(*) FROM content_items c WHERE c.user_id = b.user_id AND c.brand_id = b.id) AS content_count,
+           (SELECT COUNT(*) FROM social_accounts a WHERE a.user_id = b.user_id AND a.brand_id = b.id AND a.external_account_id IS NOT NULL) AS account_count
+         FROM brands b
+         WHERE b.user_id = ? AND b.archived_at IS NULL
+         ORDER BY lower(b.name), b.created_at`,
+      ).bind(userId).all<{
+        id: string;
+        name: string;
+        description: string | null;
+        color: string | null;
+        content_count: number;
+        account_count: number;
+      }>();
+      return result((results ?? []).map((brand) => ({
+        ...brand,
+        content_count: Number(brand.content_count ?? 0),
+        account_count: Number(brand.account_count ?? 0),
+      })));
+    } catch {
+      return failure("Nex no pudo cargar las marcas.");
+    }
+  });
+
+  server.registerTool("list_content", {
+    title: "List Nex content",
+    description: "Lista las piezas del estudio autenticado, con filtro opcional por marca o estado operativo.",
+    inputSchema: z.object({
+      brand_id: brandIdSchema.optional(),
+      filter: z.enum(LIBRARY_FILTERS).optional(),
+    }).strict(),
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    scopeChallenge: requireScopes("nex:read"),
+  }, async ({ brand_id, filter }) => {
+    try {
+      const selectFields = "id, brand_id, title, description, script, type, state, channels, asset_key, asset_name, asset_content_type, asset_size, scheduled_at, publish_account_id, schedule_status, schedule_error, created_at, updated_at";
+      const statement = getDb().prepare(
+        brand_id
+          ? `SELECT ${selectFields} FROM content_items WHERE user_id = ? AND brand_id = ? ORDER BY updated_at DESC`
+          : `SELECT ${selectFields} FROM content_items WHERE user_id = ? ORDER BY updated_at DESC`,
+      );
+      const { results } = await (brand_id ? statement.bind(userId, brand_id) : statement.bind(userId)).all<ContentListRow>();
+      const filtered = (results ?? []).filter((item) => !filter || matchesLibraryFilter(item, filter));
+      return result(filtered.map(({ asset_key: _assetKey, ...item }) => item));
     } catch {
       return failure("Nex no pudo cargar las piezas de contenido.");
     }
@@ -225,18 +284,50 @@ export function createNexMcpServer(context: NexMcpContext) {
       script: z.string().max(20000).optional(),
       type: z.string().max(40).optional(),
       channels: z.string().max(200).optional(),
+      brand_id: brandIdSchema.optional(),
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     scopeChallenge: requireScopes("nex:write"),
-  }, async ({ title, description, script, type, channels }) => {
+  }, async ({ title, description, script, type, channels, brand_id }) => {
     try {
+      const db = getDb();
+      const brandId = await ownedBrandId(db, userId, brand_id);
       const contentId = newId();
-      await getDb().prepare(
-        "INSERT INTO content_items (id, user_id, title, description, script, type, channels) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      ).bind(contentId, userId, title, description?.trim() || null, script ?? null, type?.trim() || "video", channels?.trim() || null).run();
-      return result({ id: contentId, state: "borrador", title, description: description?.trim() || null });
-    } catch {
+      await db.prepare(
+        "INSERT INTO content_items (id, user_id, brand_id, title, description, script, type, channels) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      ).bind(contentId, userId, brandId, title, description?.trim() || null, script ?? null, type?.trim() || "video", channels?.trim() || null).run();
+      return result({ id: contentId, brand_id: brandId, state: "borrador", title, description: description?.trim() || null });
+    } catch (error) {
+      if (error instanceof Error && error.message === "No se encontró la marca.") {
+        return failure(error.message);
+      }
       return failure("Nex no pudo crear el borrador.");
+    }
+  });
+
+  server.registerTool("move_content_to_brand", {
+    title: "Move Nex content to brand",
+    description: "Asigna o mueve una pieza de contenido del usuario autenticado a una marca activa, o la deja sin marca si brand_id es null.",
+    inputSchema: z.object({
+      content_id: z.string().min(1).max(64),
+      brand_id: brandIdSchema.nullable(),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    scopeChallenge: requireScopes("nex:write"),
+  }, async ({ content_id, brand_id }) => {
+    try {
+      const db = getDb();
+      const brandId = await ownedBrandId(db, userId, brand_id);
+      const updated = await db.prepare(
+        "UPDATE content_items SET brand_id = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?",
+      ).bind(brandId, content_id, userId).run();
+      if (!updated.meta.changes) return failure("No se encontró la pieza de contenido.");
+      return result({ ok: true, content_id, brand_id: brandId });
+    } catch (error) {
+      if (error instanceof Error && error.message === "No se encontró la marca.") {
+        return failure(error.message);
+      }
+      return failure("Nex no pudo mover la pieza de marca.");
     }
   });
 
@@ -423,6 +514,8 @@ export function createNexMcpServer(context: NexMcpContext) {
       if (!current) return failure("No se encontró la pieza de contenido.");
       if (!account) return failure("No se encontró una cuenta conectada con ese id. Consulta list_social_accounts.");
       if (!current.asset_key || !["video/mp4", "video/quicktime"].includes(current.asset_content_type ?? "")) return failure("Primero adjunta un video MP4 o MOV a la pieza.");
+      const brandError = await brandTargetError(db, userId, id, account.id);
+      if (brandError) return failure(brandError);
       const plan = planSchedule(current, { state: "programada", scheduledAt: new Date(scheduled_at).toISOString(), publishAccountId: account.id });
       if ("error" in plan) return failure(plan.error);
       const updated = await db.prepare(`UPDATE content_items SET state = 'programada', scheduled_at = ?, publish_account_id = ?, schedule_status = ?, schedule_error = ?, schedule_claimed_at = NULL, updated_at = datetime('now')
@@ -444,7 +537,13 @@ export function createNexMcpServer(context: NexMcpContext) {
   }, async () => {
     try {
       const { results } = await getDb().prepare(
-        "SELECT id, handle, status, token_expires_at, provider FROM social_accounts WHERE user_id = ? AND platform = 'Instagram' AND external_account_id IS NOT NULL AND (provider = 'nex' OR buffer_organization_id = ?) ORDER BY connected_at DESC",
+        `SELECT social_accounts.id, social_accounts.handle, social_accounts.status, social_accounts.token_expires_at, social_accounts.provider,
+           b.id AS brand_id, b.name AS brand_name
+         FROM social_accounts
+         LEFT JOIN brands b ON b.id = social_accounts.brand_id AND b.user_id = social_accounts.user_id AND b.archived_at IS NULL
+         WHERE social_accounts.user_id = ? AND social_accounts.platform = 'Instagram' AND social_accounts.external_account_id IS NOT NULL
+           AND (social_accounts.provider = 'nex' OR social_accounts.buffer_organization_id = ?)
+         ORDER BY social_accounts.connected_at DESC`,
       ).bind(userId, configuredBufferOrganization()).all();
       return result(results ?? []);
     } catch {
@@ -454,15 +553,38 @@ export function createNexMcpServer(context: NexMcpContext) {
 
   server.registerTool("list_social_accounts", {
     title: "List connected social accounts",
-    description: "Lista las cuentas de Instagram y TikTok de este estudio, con su id, plataforma y proveedor (nex o buffer). Puedes filtrar por plataforma o proveedor.",
-    inputSchema: z.object({ platform: socialPlatform.optional(), provider: socialProvider.optional() }).strict(),
+    description: "Lista las cuentas de Instagram y TikTok de este estudio, con su id, plataforma, proveedor (nex o buffer) y marca. Puedes filtrar por plataforma, proveedor o marca.",
+    inputSchema: z.object({
+      platform: socialPlatform.optional(),
+      provider: socialProvider.optional(),
+      brand_id: brandIdSchema.optional(),
+    }).strict(),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     scopeChallenge: requireScopes("nex:read"),
-  }, async ({ platform, provider }) => {
+  }, async ({ platform, provider, brand_id }) => {
     try {
       const { results } = await getDb().prepare(
-        "SELECT id, lower(platform) AS platform, provider, handle, status, token_expires_at FROM social_accounts WHERE user_id = ? AND platform IN ('Instagram', 'TikTok') AND status = 'conectada' AND external_account_id IS NOT NULL AND (? IS NULL OR lower(platform) = ?) AND (? IS NULL OR provider = ?) AND (provider = 'nex' OR buffer_organization_id = ?) ORDER BY platform, connected_at DESC",
-      ).bind(userId, platform ?? null, platform ?? null, provider ?? null, provider ?? null, configuredBufferOrganization()).all();
+        `SELECT social_accounts.id, lower(social_accounts.platform) AS platform, social_accounts.provider, social_accounts.handle,
+           social_accounts.status, social_accounts.token_expires_at, b.id AS brand_id, b.name AS brand_name
+         FROM social_accounts
+         LEFT JOIN brands b ON b.id = social_accounts.brand_id AND b.user_id = social_accounts.user_id AND b.archived_at IS NULL
+         WHERE social_accounts.user_id = ? AND social_accounts.platform IN ('Instagram', 'TikTok')
+           AND social_accounts.status = 'conectada' AND social_accounts.external_account_id IS NOT NULL
+           AND (? IS NULL OR lower(social_accounts.platform) = ?)
+           AND (? IS NULL OR social_accounts.provider = ?)
+           AND (? IS NULL OR b.id = ?)
+           AND (social_accounts.provider = 'nex' OR social_accounts.buffer_organization_id = ?)
+         ORDER BY social_accounts.platform, social_accounts.connected_at DESC`,
+      ).bind(
+        userId,
+        platform ?? null,
+        platform ?? null,
+        provider ?? null,
+        provider ?? null,
+        brand_id ?? null,
+        brand_id ?? null,
+        configuredBufferOrganization(),
+      ).all();
       return result(results ?? []);
     } catch {
       return failure("Nex no pudo cargar las cuentas sociales.");

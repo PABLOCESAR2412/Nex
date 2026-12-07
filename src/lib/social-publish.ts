@@ -1,4 +1,6 @@
+import { brandTargetError } from "./brands";
 import { handleBufferPublishRequest } from "./buffer-workflow";
+import { getDb } from "./db";
 import { handleInstagramPublishRequest } from "./instagram-workflow";
 import type { SocialPlatformKey, SocialProvider } from "./publish-state";
 import { handleTikTokUploadRequest } from "./tiktok-workflow";
@@ -10,6 +12,10 @@ export type PublishCallResult = { ok: boolean; httpStatus: number; data: ({ stat
 // Every provider workflow takes a JSON request and a user id. This is the single place that picks the right one,
 // shared by the web API, the MCP tools and the scheduled task.
 export async function callPublishHandler(url: string, userId: string, target: PublishTarget, payload: PublishPayload): Promise<PublishCallResult> {
+  if (payload.action === "start") {
+    const error = await brandTargetError(getDb(), userId, payload.contentId, payload.accountId);
+    if (error) return { ok: false, httpStatus: 409, data: { error } };
+  }
   const handler = target.provider === "buffer" ? handleBufferPublishRequest
     : target.platform === "instagram" ? handleInstagramPublishRequest : handleTikTokUploadRequest;
   const response = await handler(new Request(url, {

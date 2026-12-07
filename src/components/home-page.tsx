@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { useBrands } from "./brand-context";
 import { Icon, StudioShell } from "./studio-shell";
 import { SkeletonRows } from "./loading-skeletons";
 import { listContentFn, type ContentItem, type ContentState } from "../lib/content";
+import { countLibraryFilters } from "../lib/library-filters";
 import { getPublishOverviewFn, type PublishOverview } from "../lib/publish-overview";
 
 const stateLabels: Record<ContentState, string> = {
@@ -32,7 +34,8 @@ function humanDay(date: Date, today: Date) {
   return date.toLocaleDateString("es-EC", { weekday: "short", day: "numeric", month: "short" });
 }
 
-export function HomePage() {
+function HomeContent() {
+  const { activeBrandId } = useBrands();
   const [items, setItems] = useState<ContentItem[]>([]);
   const [overview, setOverview] = useState<PublishOverview>({ attention: [], awaiting: [], metrics: [] });
   const [loading, setLoading] = useState(true);
@@ -40,34 +43,54 @@ export function HomePage() {
 
   useEffect(() => {
     let cancelled = false;
-    listContentFn()
+    setLoading(true);
+    listContentFn(activeBrandId ? { data: { brandId: activeBrandId } } : undefined)
       .then((result) => { if (!cancelled) setItems(result); })
       .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : "No se pudo cargar tu estudio."); })
       .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [activeBrandId]);
+
+  useEffect(() => {
+    let cancelled = false;
     getPublishOverviewFn()
       .then((result) => { if (!cancelled && result) setOverview(result); })
       .catch(() => undefined);
     return () => { cancelled = true; };
   }, []);
 
+  const scopedItems = useMemo(
+    () => (activeBrandId ? items.filter((item) => item.brand_id === activeBrandId) : items),
+    [items, activeBrandId],
+  );
+  const scopedItemIds = useMemo(() => new Set(scopedItems.map((item) => item.id)), [scopedItems]);
+  const visibleOverview = useMemo(() => {
+    if (!activeBrandId) return overview;
+    return {
+      attention: overview.attention.filter((job) => scopedItemIds.has(job.content_id)),
+      awaiting: overview.awaiting.filter((job) => scopedItemIds.has(job.content_id)),
+      metrics: overview.metrics.filter((metric) => scopedItemIds.has(metric.content_id)),
+    };
+  }, [activeBrandId, overview, scopedItemIds]);
+
   const today = new Date();
-  const scheduled = items
+  const scheduled = scopedItems
     .filter((item) => item.scheduled_at && new Date(item.scheduled_at).getTime() > today.getTime())
     .sort((a, b) => (a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? ""));
-  const reviewCount = items.filter((item) => item.state === "en_revision").length;
-  const featured = items.find((item) => item.state === "en_revision") ?? items[0];
+  const counts = useMemo(() => countLibraryFilters(scopedItems), [scopedItems]);
+  const featured = scopedItems.find((item) => item.state === "en_revision") ?? scopedItems[0];
   const weekStart = getMonday(today);
   const days = Array.from({ length: 7 }, (_, index) => {
     const date = new Date(weekStart);
     date.setDate(date.getDate() + index);
     return {
       date,
-      events: items.filter((item) => item.scheduled_at && dayKey(new Date(item.scheduled_at)) === dayKey(date)),
+      events: scopedItems.filter((item) => item.scheduled_at && dayKey(new Date(item.scheduled_at)) === dayKey(date)),
     };
   });
   const dateLine = today.toLocaleDateString("es-EC", { weekday: "long", day: "numeric", month: "long" }).toUpperCase();
 
-  return <StudioShell active="inicio">
+  return <>
     <section className="welcome-row" aria-labelledby="page-title">
       <div>
         <p className="date-line">{dateLine}</p>
@@ -78,24 +101,24 @@ export function HomePage() {
     </section>
 
     {error && <p className="content-feedback" role="alert">{error}</p>}
-    {overview.attention.length > 0 && (
+    {visibleOverview.attention.length > 0 && (
       <section className="page-section" aria-label="Envíos que requieren revisión">
         <div className="page-section-heading"><div><h2>Requiere atención</h2><p>Publicaciones con error o sin confirmación final de la plataforma.</p></div></div>
         <ul className="schedule-list">
-          {overview.attention.map((job) => (
+          {visibleOverview.attention.map((job) => (
             <li className="schedule-row" key={job.id}>
               <div className="schedule-title"><strong>{job.title}</strong><small>{job.platform} · {job.provider === "buffer" ? "Buffer" : "Directo"} · {job.error || job.status}</small></div>
-              <Link className="quiet-button" to="/biblioteca">Revisar</Link>
+              <Link className="quiet-button" to="/biblioteca" search={{ filtro: "con_error" } as never}>Revisar</Link>
             </li>
           ))}
         </ul>
       </section>
     )}
-    {overview.awaiting.length > 0 && (
+    {visibleOverview.awaiting.length > 0 && (
       <section className="page-section" aria-label="Borradores pendientes en redes">
         <div className="page-section-heading"><div><h2>Pendientes en tu app</h2><p>Videos entregados a la bandeja de TikTok o Buffer para completar el envío.</p></div></div>
         <ul className="schedule-list">
-          {overview.awaiting.map((job) => (
+          {visibleOverview.awaiting.map((job) => (
             <li className="schedule-row" key={job.id}>
               <div className="schedule-title"><strong>{job.title}</strong><small>{job.platform} · {job.error || "Esperando confirmación en la app"}</small></div>
               <span className="schedule-state"><i />En bandeja</span>
@@ -105,19 +128,27 @@ export function HomePage() {
       </section>
     )}
 
-    <section className="overview-strip" aria-label="Resumen del estudio">
-      <div className="overview-item">
+    <section className="overview-strip overview-strip-links" aria-label="Resumen del estudio">
+      <Link className="overview-item overview-link" to="/biblioteca" search={{ filtro: "por_revisar" } as never}>
         <span className="overview-icon"><Icon><path d="M7 3h10a2 2 0 0 1 2 2v16H5V5a2 2 0 0 1 2-2Z" /><path d="M8 8h8M8 12h8M8 16h5" /></Icon></span>
-        <span className="overview-label">Por revisar</span><strong className="overview-value">{loading ? <span className="skeleton-pulse overview-value-skeleton" aria-hidden="true" /> : String(reviewCount).padStart(2, "0")}</strong>
-      </div>
-      <div className="overview-item">
+        <span className="overview-label">Por revisar</span><strong className="overview-value">{loading ? <span className="skeleton-pulse overview-value-skeleton" aria-hidden="true" /> : String(counts.por_revisar).padStart(2, "0")}</strong>
+      </Link>
+      <Link className="overview-item overview-link" to="/biblioteca" search={{ filtro: "sin_fecha" } as never}>
+        <span className="overview-icon"><Icon><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></Icon></span>
+        <span className="overview-label">Sin fecha</span><strong className="overview-value">{loading ? <span className="skeleton-pulse overview-value-skeleton" aria-hidden="true" /> : String(counts.sin_fecha).padStart(2, "0")}</strong>
+      </Link>
+      <Link className="overview-item overview-link" to="/biblioteca" search={{ filtro: "programadas" } as never}>
         <span className="overview-icon"><Icon><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></Icon></span>
         <span className="overview-label">Programadas</span><strong className="overview-value">{loading ? <span className="skeleton-pulse overview-value-skeleton" aria-hidden="true" /> : String(scheduled.length).padStart(2, "0")}</strong>
-      </div>
-      <div className="overview-item">
+      </Link>
+      <Link className="overview-item overview-link" to="/biblioteca" search={{ filtro: "con_error" } as never}>
+        <span className="overview-icon"><Icon><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></Icon></span>
+        <span className="overview-label">Con error</span><strong className="overview-value">{loading ? <span className="skeleton-pulse overview-value-skeleton" aria-hidden="true" /> : String(counts.con_error).padStart(2, "0")}</strong>
+      </Link>
+      <Link className="overview-item overview-link" to="/biblioteca">
         <span className="overview-icon"><Icon><path d="M4 5h16v14H4z" /><path d="M8 9h8M8 13h5" /></Icon></span>
-        <span className="overview-label">Piezas totales</span><strong className="overview-value">{loading ? <span className="skeleton-pulse overview-value-skeleton" aria-hidden="true" /> : String(items.length).padStart(2, "0")}</strong>
-      </div>
+        <span className="overview-label">Piezas totales</span><strong className="overview-value">{loading ? <span className="skeleton-pulse overview-value-skeleton" aria-hidden="true" /> : String(scopedItems.length).padStart(2, "0")}</strong>
+      </Link>
     </section>
 
     <div className="work-grid">
@@ -174,11 +205,11 @@ export function HomePage() {
       </ol>
     </section>
 
-    {overview.metrics.length > 0 && (
+    {visibleOverview.metrics.length > 0 && (
       <section className="page-section" aria-label="Métricas recientes de Instagram">
         <div className="page-section-heading"><div><h2>Rendimiento reciente</h2><p>Métricas reales actualizadas desde Instagram.</p></div></div>
         <ul className="schedule-list">
-          {overview.metrics.map((metric) => (
+          {visibleOverview.metrics.map((metric) => (
             <li className="schedule-row" key={metric.content_id}>
               <div className="schedule-title">
                 <strong>{metric.title}</strong>
@@ -192,5 +223,9 @@ export function HomePage() {
     )}
 
     <footer className="page-footer"><span>Un espacio para dar forma a las ideas.</span><span>Nex · tu centro de contenido</span></footer>
-  </StudioShell>;
+  </>;
+}
+
+export function HomePage() {
+  return <StudioShell active="inicio"><HomeContent /></StudioShell>;
 }

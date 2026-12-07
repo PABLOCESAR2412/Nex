@@ -1,6 +1,7 @@
 import { getDb, getRuntimeEnv } from "./db";
 import { decryptInstagramToken, instagramRequest } from "./instagram";
 import { needsAttention, type SocialPlatformKey, type SocialProvider } from "./publish-state";
+import { refreshExpiringInstagramTokens, verifyStaleAccounts } from "./social-health";
 import { callPublishHandler, type PublishCallResult, type PublishTarget } from "./social-publish";
 
 // Work done on every Cron Trigger tick (see wrangler.jsonc `triggers.crons`):
@@ -25,7 +26,15 @@ type Outcome =
   | { kind: "failed"; error: string }
   | { kind: "pending"; jobId: string | null };
 
-export type ScheduledSummary = { published: number; waiting: number; failed: number; checked: number; metrics: number };
+export type ScheduledSummary = {
+  published: number;
+  waiting: number;
+  failed: number;
+  checked: number;
+  metrics: number;
+  tokens: number;
+  verified: number;
+};
 export type ScheduledOptions = { now?: () => number; sleep?: (ms: number) => Promise<void> };
 
 const iso = (time: number) => new Date(time).toISOString();
@@ -194,7 +203,7 @@ export async function runScheduledTasks(input: ScheduledOptions = {}): Promise<S
     now: input.now ?? Date.now,
     sleep: input.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))),
   };
-  const summary: ScheduledSummary = { published: 0, waiting: 0, failed: 0, checked: 0, metrics: 0 };
+  const summary: ScheduledSummary = { published: 0, waiting: 0, failed: 0, checked: 0, metrics: 0, tokens: 0, verified: 0 };
   const origin = appOrigin();
   const guard = async (stage: string, work: () => Promise<void>) => {
     try { await work(); } catch (error) { log("error", "scheduled_stage_failed", { stage, error: error instanceof Error ? error.message : String(error) }); }
@@ -215,6 +224,8 @@ export async function runScheduledTasks(input: ScheduledOptions = {}): Promise<S
   });
   await guard("advance_jobs", async () => { summary.checked = await advanceInFlightJobs(origin, options.now()); });
   await guard("metrics", async () => { summary.metrics = await refreshInstagramMetrics(); });
+  await guard("refresh_tokens", async () => { summary.tokens = await refreshExpiringInstagramTokens(10, options.now()); });
+  await guard("verify_accounts", async () => { summary.verified = await verifyStaleAccounts(5, options.now()); });
   await guard("cleanup", () => cleanupExpired(options.now()));
   log("info", "scheduled_tick", summary);
   return summary;

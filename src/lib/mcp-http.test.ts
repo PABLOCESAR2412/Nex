@@ -87,7 +87,7 @@ describe("MCP HTTP authorization gate", () => {
     expect(body.result.tools[2]?.securitySchemes).toBeUndefined();
   });
 
-  it.each(["2025-11-25", "2026-07-28"])("serves all 16 tools over MCP %s without pagination", async (version) => {
+  it.each(["2025-11-25", "2026-07-28"])("serves all 18 tools over MCP %s without pagination", async (version) => {
     const token = `nex_access_${"a".repeat(43)}`;
     mocks.resolveMcpAccessToken.mockResolvedValue({
       token,
@@ -119,11 +119,13 @@ describe("MCP HTTP authorization gate", () => {
     const body = await readRpcResponse(response) as { result: { nextCursor?: string; tools: Array<{ name: string; securitySchemes?: unknown; _meta?: Record<string, unknown> }> } };
     const tools = new Map(body.result.tools.map((tool) => [tool.name, tool]));
     expect(body.result.nextCursor).toBeUndefined();
-    expect(tools.size).toBe(16);
+    expect(tools.size).toBe(18);
     expect(tools.get("get_profile")).toMatchObject({
       securitySchemes: [{ type: "oauth2", scopes: ["nex:read"] }],
       _meta: { "openai/profile": true },
     });
+    expect(tools.get("list_brands")?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["nex:read"] }]);
+    expect(tools.get("move_content_to_brand")?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["nex:write"] }]);
     expect(tools.get("publish_instagram_reel")?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["nex:publish"] }]);
     expect(tools.get("list_social_accounts")?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["nex:read"] }]);
     expect(tools.get("approve_video_content")?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["nex:publish"] }]);

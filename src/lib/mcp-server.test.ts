@@ -25,6 +25,10 @@ const providers = vi.hoisted(() => ({
 }));
 
 const env = vi.hoisted(() => ({ BUFFER_API_KEY: "test-key", BUFFER_ORGANIZATION_ID: "test-org" }));
+const brands = vi.hoisted(() => ({
+  ownedBrandId: vi.fn(async (_db: unknown, _userId: string, brandId?: string | null) => brandId ?? null),
+  brandTargetError: vi.fn().mockResolvedValue(null),
+}));
 
 vi.mock("./db", () => ({
   getDb: () => ({
@@ -34,6 +38,11 @@ vi.mock("./db", () => ({
   getAssets: () => assets,
   getRuntimeEnv: () => env,
   newId: () => "test-upload-row-id",
+}));
+
+vi.mock("./brands", () => ({
+  ownedBrandId: brands.ownedBrandId,
+  brandTargetError: brands.brandTargetError,
 }));
 
 vi.mock("./instagram-workflow", () => ({
@@ -111,6 +120,10 @@ describe("Nex MCP server", () => {
     vi.clearAllMocks();
     db.bind.mockReturnValue({ all: db.all, first: db.first, run: db.run });
     db.first.mockReset().mockResolvedValue(null);
+    db.all.mockReset().mockResolvedValue({ results: [] });
+    db.run.mockReset().mockResolvedValue({ meta: { changes: 1 } });
+    brands.ownedBrandId.mockReset().mockImplementation(async (_db: unknown, _userId: string, brandId?: string | null) => brandId ?? null);
+    brands.brandTargetError.mockReset().mockResolvedValue(null);
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -166,7 +179,9 @@ describe("Nex MCP server", () => {
     expect(names).toContain("publish_social_video");
     expect(names).toContain("check_social_publish");
     expect(names).toContain("schedule_social_publish");
-    expect(names).toHaveLength(16);
+    expect(names).toContain("list_brands");
+    expect(names).toContain("move_content_to_brand");
+    expect(names).toHaveLength(18);
     expect(names).not.toContain("upload_content_from_url");
   });
 
@@ -259,8 +274,8 @@ describe("Nex MCP server", () => {
     });
 
     const created = await callTool("create_content", { title: draft.title, description: draft.description }, 8);
-    expect(created).toMatchObject({ ...draft, state: "borrador" });
-    expect(db.bind).toHaveBeenCalledWith(contentId, "user-test-id", draft.title, draft.description, null, "video", null);
+    expect(created).toMatchObject({ ...draft, brand_id: null, state: "borrador" });
+    expect(db.bind).toHaveBeenCalledWith(contentId, "user-test-id", null, draft.title, draft.description, null, "video", null);
     const started = await callTool("start_video_upload", {
       content_id: contentId,
       filename: pending.filename,
@@ -357,7 +372,7 @@ describe("Nex MCP server", () => {
     const destination = { id: "ig-buffer", platform: "instagram", provider: "buffer", handle: "@ig-buffer" };
     db.all.mockResolvedValueOnce({ results: [destination] }).mockResolvedValueOnce({ results: [destination] });
     expect(await callTool("list_social_accounts", { platform: "instagram", provider: "buffer" }, 19)).toEqual([destination]);
-    expect(db.bind).toHaveBeenLastCalledWith("user-test-id", "instagram", "instagram", "buffer", "buffer", "test-org");
+    expect(db.bind).toHaveBeenLastCalledWith("user-test-id", "instagram", "instagram", "buffer", "buffer", null, null, "test-org");
     expect(await callTool("list_instagram_accounts", {}, 20)).toEqual([destination]);
     expect(db.bind).toHaveBeenLastCalledWith("user-test-id", "test-org");
 
@@ -392,5 +407,125 @@ describe("Nex MCP server", () => {
     expect(await readMcpResponse(wrongJob)).toMatchObject({ result: { isError: true } });
     expect(providers.buffer).not.toHaveBeenCalled();
     expect(providers.tiktok).not.toHaveBeenCalled();
+  });
+
+  it("lists active brands with counts", async () => {
+    db.all.mockResolvedValueOnce({
+      results: [
+        { id: "brand-1", name: "Café Sur", description: "Recetas", color: "#14532d", content_count: 4, account_count: 2 },
+      ],
+    });
+    const list = await callTool("list_brands", {}, 25);
+
+    expect(db.bind).toHaveBeenCalledWith("user-test-id");
+    expect(list).toEqual([
+      { id: "brand-1", name: "Café Sur", description: "Recetas", color: "#14532d", content_count: 4, account_count: 2 },
+    ]);
+  });
+
+  it("filters list_content by brand_id and library filter", async () => {
+    db.all.mockResolvedValueOnce({
+      results: [
+        {
+          id: "c-ready",
+          brand_id: "brand-1",
+          title: "Lista",
+          state: "aprobada",
+          scheduled_at: null,
+          schedule_error: null,
+          schedule_status: null,
+          asset_key: "users/u/c-ready/v1",
+        },
+        {
+          id: "c-draft",
+          brand_id: "brand-1",
+          title: "Borrador",
+          state: "borrador",
+          scheduled_at: null,
+          schedule_error: null,
+          schedule_status: null,
+          asset_key: null,
+        },
+      ],
+    });
+
+    const filtered = await callTool("list_content", { brand_id: "brand-1", filter: "listas" }, 26);
+    expect(db.bind).toHaveBeenCalledWith("user-test-id", "brand-1");
+    expect(filtered).toEqual([
+      {
+        id: "c-ready",
+        brand_id: "brand-1",
+        title: "Lista",
+        state: "aprobada",
+        scheduled_at: null,
+        schedule_error: null,
+        schedule_status: null,
+      },
+    ]);
+  });
+
+  it("validates brand ownership when creating or moving content", async () => {
+    brands.ownedBrandId.mockResolvedValueOnce("brand-1");
+    const created = await callTool("create_content", { title: "Pieza de marca", brand_id: "brand-1" }, 27);
+    expect(brands.ownedBrandId).toHaveBeenCalledWith(expect.anything(), "user-test-id", "brand-1");
+    expect(created).toMatchObject({ brand_id: "brand-1", state: "borrador", title: "Pieza de marca" });
+
+    brands.ownedBrandId.mockResolvedValueOnce(null);
+    const moved = await callTool("move_content_to_brand", { content_id: "c-1", brand_id: null }, 28);
+    expect(moved).toEqual({ ok: true, content_id: "c-1", brand_id: null });
+    expect(db.bind).toHaveBeenLastCalledWith(null, "c-1", "user-test-id");
+
+    brands.ownedBrandId.mockRejectedValueOnce(new Error("No se encontró la marca."));
+    const missingBrand = await toolResponse("move_content_to_brand", { content_id: "c-1", brand_id: "nope" }, 29);
+    expect(await readMcpResponse(missingBrand)).toMatchObject({
+      result: { isError: true, content: [{ type: "text", text: "No se encontró la marca." }] },
+    });
+  });
+
+  it("filters social accounts by brand_id and blocks cross-brand publish or schedule", async () => {
+    db.all.mockResolvedValueOnce({
+      results: [{ id: "tt-brand", platform: "tiktok", provider: "nex", handle: "@sur", brand_id: "brand-1", brand_name: "Café Sur" }],
+    });
+    expect(await callTool("list_social_accounts", { brand_id: "brand-1" }, 30)).toEqual([
+      { id: "tt-brand", platform: "tiktok", provider: "nex", handle: "@sur", brand_id: "brand-1", brand_name: "Café Sur" },
+    ]);
+    expect(db.bind).toHaveBeenLastCalledWith("user-test-id", null, null, null, null, "brand-1", "brand-1", "test-org");
+
+    const mismatchMessage = "Esta pieza es de la marca «Norte» y la cuenta pertenece a «Café Sur». Elige una cuenta de la misma marca.";
+    db.first.mockResolvedValueOnce({ provider: "nex" });
+    brands.brandTargetError.mockResolvedValueOnce(mismatchMessage);
+    const blockedPublish = await toolResponse("publish_social_video", {
+      platform: "tiktok",
+      content_id: "c-norte",
+      account_id: "tt-brand",
+      confirm_publish: true,
+    }, 31);
+    expect(await readMcpResponse(blockedPublish)).toMatchObject({
+      result: { isError: true, content: [{ type: "text", text: mismatchMessage }] },
+    });
+    expect(providers.tiktok).not.toHaveBeenCalled();
+
+    db.first
+      .mockResolvedValueOnce({
+        state: "aprobada",
+        scheduled_at: null,
+        publish_account_id: null,
+        schedule_status: null,
+        schedule_error: null,
+        asset_key: "users/u/c-norte/v1",
+        asset_content_type: "video/mp4",
+      })
+      .mockResolvedValueOnce({ id: "tt-brand" });
+    brands.brandTargetError.mockResolvedValueOnce(mismatchMessage);
+    const blockedSchedule = await toolResponse("schedule_social_publish", {
+      id: "c-norte",
+      scheduled_at: new Date(Date.now() + 3600_000).toISOString(),
+      account_id: "tt-brand",
+      confirm_publish: true,
+    }, 32);
+    expect(await readMcpResponse(blockedSchedule)).toMatchObject({
+      result: { isError: true, content: [{ type: "text", text: mismatchMessage }] },
+    });
+    expect(db.run).not.toHaveBeenCalled();
   });
 });

@@ -6,7 +6,7 @@
 web
 
 ## Stack
-TanStack Start, React, TypeScript, Vite, Bun, Tailwind CSS, Cloudflare Workers, D1, and R2. Nex implements a content library, private media storage, review states, internal scheduling, MCP content tools, multiple Instagram and TikTok accounts through OAuth, Instagram Reel publishing, and TikTok draft uploads. YouTube, automatic scheduled publishing, deployment management, and preference persistence remain future work.
+TanStack Start, React, TypeScript, Vite, Bun, Tailwind CSS, Cloudflare Workers, D1, and R2. Nex implements multi-brand workspaces, a content library with operational filters, private media storage, review states, automatic scheduled social publishing via Cron Triggers, account connection health verification and token renewal, brand-aware MCP content tools (`list_brands`, `move_content_to_brand`, filtered `list_content`), multiple Instagram and TikTok accounts through OAuth (plus Buffer delivery), Instagram Reel publishing, and TikTok inbox uploads. YouTube, TikTok Direct Post (post-audit), deployment management, and preference persistence remain future work.
 
 ## Users
 The primary user is Pablo, working across personal and project social accounts to plan and manage AI-assisted content.
@@ -39,8 +39,8 @@ Content generation can happen in a local or external harness; Nex is the cloud w
 The user expects to create videos with DeepSeek Harness and local tools, then store and manage the finished material in a web application. A dedicated VPS is not part of the initial hosting plan.
 
 ## Capabilities and Constraints
-- Inicio reflects saved content and dates. Biblioteca supports content creation, editing, deletion, scripts, planned channels, review states, scheduling, and authenticated media uploads to R2. Calendario reads those dates and supports monthly navigation. Authorized MCP clients can create content with a title and description, upload video parts to R2, list connected accounts, and send confirmed videos to the selected account.
-- Instagram and TikTok connections require developer app credentials and provider approval for the relevant permissions. YouTube, automatic scheduled social publishing, deployment provider actions, settings persistence, and global search remain unconnected.
+- Inicio reflects saved content and dates. Biblioteca supports multi-brand organization, operational filters (`todas`, `sin_fecha`, `por_revisar`, `listas`, `programadas`, `publicadas`, `con_error`, `sin_archivo`), content creation, editing, deletion, scripts, planned channels, review states, automatic scheduled publishing via Cron Triggers, and authenticated media uploads to R2. Calendario reads those dates and supports monthly navigation. Cuentas tracks connection health (`last_checked_at`, `last_error`), brand assignment, and automatic token renewal. Authorized MCP clients can list brands, move content across brands, filter content, upload video parts to R2, list connected accounts by brand, and schedule or send confirmed videos while blocking cross-brand targets.
+- Instagram and TikTok connections require developer app credentials and provider approval for the relevant permissions (see [docs/tiktok-api.md](docs/tiktok-api.md)). YouTube, TikTok Direct Post (beyond inbox upload), deployment provider actions, settings persistence, and global search remain unconnected.
 - Instagram publishing requires an approved piece with an MP4 or MOV video no larger than 1 GB and an Instagram professional account. It creates a short-lived public capability URL for Meta to fetch the private R2 asset; the URL expires after eight hours.
 - TikTok uploads require `video.upload` authorization and a verified public media URL under Nex's domain. Nex sends the video to the chosen account's inbox and keeps its title and description available for the user to edit and publish in TikTok.
 - Cloudflare Workers, D1, and R2 are configured for the current product flow. Queues and external integrations remain future work.
@@ -68,7 +68,7 @@ The user-provided content-studio reference image is the visual reference. No rea
 
 ## Roadmap
 1. Apply pending migrations in each D1 environment. `bun run deploy` applies remote migrations before publishing.
-2. Connect YouTube and add automatic publishing for scheduled social posts.
+2. Connect YouTube and complete TikTok Direct Post audit if direct publishing beyond inbox upload is required.
 3. Add deployment-provider connections and saved workspace preferences.
 
 ## Design evolution

@@ -1,4 +1,5 @@
 import { createServerOnlyFn } from "@tanstack/react-start";
+import { ownedBrandId } from "./brands";
 import { getDb, newId } from "./db";
 import { randomSecret, sha256Hex } from "./instagram";
 import {
@@ -32,14 +33,14 @@ const after = (milliseconds: number) => new Date(Date.now() + milliseconds).toIS
 const approvedStates = ["aprobada", "publicada"];
 const videoTypes = ["video/mp4", "video/quicktime", "video/webm"];
 
-export const beginTikTokAuthorization = createServerOnlyFn(async (userId: string, origin: string) => {
+export const beginTikTokAuthorization = createServerOnlyFn(async (userId: string, origin: string, brandId?: string | null) => {
   const state = randomSecret();
   const url = tikTokAuthorizationUrl(state, origin);
   const db = getDb();
   await db.batch([
     db.prepare("DELETE FROM tiktok_oauth_states WHERE expires_at <= ?").bind(after(0)),
-    db.prepare("INSERT INTO tiktok_oauth_states (state_hash, user_id, expires_at) VALUES (?, ?, ?)")
-      .bind(await sha256Hex(state), userId, after(10 * 60_000)),
+    db.prepare("INSERT INTO tiktok_oauth_states (state_hash, user_id, expires_at, brand_id) VALUES (?, ?, ?, ?)")
+      .bind(await sha256Hex(state), userId, after(10 * 60_000), brandId ?? null),
   ]);
   return url;
 });
@@ -55,25 +56,34 @@ async function protectTokens(tokens: Tokens) {
 
 export const completeTikTokAuthorization = createServerOnlyFn(async (userId: string, origin: string, code: string, state: string) => {
   const db = getDb();
-  const consumed = await db.prepare("DELETE FROM tiktok_oauth_states WHERE state_hash = ? AND user_id = ? AND expires_at > ? RETURNING state_hash")
-    .bind(await sha256Hex(state), userId, after(0)).first();
+  const consumed = await db.prepare("DELETE FROM tiktok_oauth_states WHERE state_hash = ? AND user_id = ? AND expires_at > ? RETURNING state_hash, brand_id")
+    .bind(await sha256Hex(state), userId, after(0)).first<{ state_hash: string; brand_id: string | null }>();
   if (!consumed) return "expired";
+
+  let brandId: string | null = null;
+  if (consumed.brand_id) {
+    try { brandId = await ownedBrandId(db, userId, consumed.brand_id); }
+    catch { brandId = null; }
+  }
 
   const tokens = await exchangeTikTokCode(code, origin);
   const profile = await getTikTokProfile(tokens.access_token);
   if (profile.open_id !== tokens.open_id) throw new Error("La cuenta devuelta por TikTok no coincide.");
   const handle = profile.display_name;
   const newAccountId = newId();
+  const now = after(0);
   const { ciphertext, iv, expiresAt } = await protectTokens(tokens);
   const account = await db.prepare(`INSERT INTO social_accounts
-      (id, user_id, platform, handle, status, external_account_id, token_ciphertext, token_iv, token_expires_at, connected_at)
-      VALUES (?, ?, 'TikTok', ?, 'conectada', ?, ?, ?, ?, ?)
+      (id, user_id, platform, handle, status, external_account_id, token_ciphertext, token_iv, token_expires_at, connected_at, brand_id, last_checked_at, last_error)
+      VALUES (?, ?, 'TikTok', ?, 'conectada', ?, ?, ?, ?, ?, ?, ?, NULL)
       ON CONFLICT (user_id, platform, external_account_id) WHERE external_account_id IS NOT NULL
       DO UPDATE SET handle = excluded.handle, status = 'conectada', token_ciphertext = excluded.token_ciphertext,
         token_iv = excluded.token_iv, token_expires_at = excluded.token_expires_at, connected_at = excluded.connected_at,
+        brand_id = COALESCE(social_accounts.brand_id, excluded.brand_id),
+        last_error = NULL, last_checked_at = excluded.last_checked_at,
         tiktok_refresh_lock = NULL, updated_at = datetime('now')
       RETURNING id`)
-    .bind(newAccountId, userId, handle, profile.open_id, ciphertext, iv, expiresAt, after(0)).first<{ id: string }>();
+    .bind(newAccountId, userId, handle, profile.open_id, ciphertext, iv, expiresAt, now, brandId, now).first<{ id: string }>();
   return account?.id === newAccountId ? "connected" : "reconnected";
 });
 
@@ -90,13 +100,13 @@ export const disconnectTikTokAccount = createServerOnlyFn(async (userId: string,
   return !!result.meta.changes;
 });
 
-function findAccount(userId: string, accountId: string) {
+export const findTikTokAccount = createServerOnlyFn((userId: string, accountId: string) => {
   return getDb().prepare(`SELECT id, external_account_id, handle, token_ciphertext, token_iv, token_expires_at
       FROM social_accounts WHERE id = ? AND user_id = ? AND platform = 'TikTok' AND provider = 'nex' AND status = 'conectada'`)
     .bind(accountId, userId).first<Account>();
-}
+});
 
-async function accessToken(userId: string, account: Account) {
+export const tikTokAccessToken = createServerOnlyFn(async (userId: string, account: Account) => {
   if (!account.token_ciphertext || !account.token_iv) throw new Error("Vuelve a conectar la cuenta de TikTok.");
   const saved = JSON.parse(await decryptTikTokToken(account.token_ciphertext, account.token_iv)) as {
     accessToken: string; refreshToken: string; refreshExpiresAt: string;
@@ -124,7 +134,7 @@ async function accessToken(userId: string, account: Account) {
     await db.prepare("UPDATE social_accounts SET tiktok_refresh_lock = NULL WHERE id = ? AND user_id = ? AND tiktok_refresh_lock = ?")
       .bind(account.id, userId, lease).run();
   }
-}
+});
 
 function jobResponse(job: Job, httpStatus = 200) {
   return Response.json({
@@ -146,7 +156,7 @@ export const handleTikTokUploadRequest = createServerOnlyFn(async (request: Requ
       existing(),
       db.prepare("SELECT id, title, description, state, publish_account_id, asset_key, asset_content_type, asset_size FROM content_items WHERE id = ? AND user_id = ?")
         .bind(input.contentId, userId).first<{ id: string; title: string; description: string | null; state: string; publish_account_id: string | null; asset_key: string | null; asset_content_type: string | null; asset_size: number | null }>(),
-      findAccount(userId, input.accountId),
+      findTikTokAccount(userId, input.accountId),
     ]);
     if (previous) return jobResponse(previous);
     if (!content) return failure("No se encontró la pieza.", 404);
@@ -161,7 +171,7 @@ export const handleTikTokUploadRequest = createServerOnlyFn(async (request: Requ
     try { ({ publicAppUrl } = tikTokConfig(new URL(request.url).origin)); }
     catch { return failure("TikTok todavía no está configurado en Nex.", 503); }
     let token: string;
-    try { token = await accessToken(userId, account); }
+    try { token = await tikTokAccessToken(userId, account); }
     catch (error) { return failure(error instanceof Error ? error.message : "No se pudo autorizar la cuenta de TikTok.", 409); }
 
     const job: Job = { id: newId(), status: "creating", account_id: account.id, content_id: content.id,
@@ -210,10 +220,10 @@ export const handleTikTokUploadRequest = createServerOnlyFn(async (request: Requ
       return jobResponse(await findJob() ?? job);
     }
     if (!job.publish_id || !["processing", "awaiting_user"].includes(job.status)) return jobResponse(job);
-    const account = await findAccount(userId, job.account_id);
+    const account = await findTikTokAccount(userId, job.account_id);
     if (!account) return failure("Vuelve a conectar la cuenta de TikTok para consultar el estado.", 409);
     let result;
-    try { result = await fetchTikTokUploadStatus(await accessToken(userId, account), job.publish_id); }
+    try { result = await fetchTikTokUploadStatus(await tikTokAccessToken(userId, account), job.publish_id); }
     catch (error) { return failure(error instanceof Error ? error.message : "No se pudo consultar TikTok.", 502); }
 
     const status = result.status === "PUBLISH_COMPLETE" ? "published" : result.status === "SEND_TO_USER_INBOX" ? "awaiting_user" : result.status === "FAILED" ? "failed" : job.status;

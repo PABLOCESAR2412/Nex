@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
+import { archiveBrandFn, createBrandFn, updateBrandFn, type Brand } from "../lib/brands";
+import { useBrands } from "./brand-context";
 import { Icon, PageIntro, StudioShell } from "./studio-shell";
 import { SkeletonRows } from "./loading-skeletons";
 import { PageSection } from "./studio-ui";
@@ -50,9 +52,142 @@ export function DeploymentsPage() {
   </StudioShell>;
 }
 
+function BrandsSection() {
+  const { brands, loading, refreshBrands } = useBrands();
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await createBrandFn({ data: { name: trimmedName, description: description.trim() || undefined } });
+      setName("");
+      setDescription("");
+      await refreshBrands();
+      setNotice("Marca creada.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo crear la marca.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function startEdit(brand: Brand) {
+    setEditingId(brand.id);
+    setEditName(brand.name);
+    setEditDescription(brand.description ?? "");
+    setError(null);
+    setNotice(null);
+  }
+
+  async function handleSaveEdit(event: FormEvent<HTMLFormElement>, id: string) {
+    event.preventDefault();
+    const trimmedName = editName.trim();
+    if (!trimmedName) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await updateBrandFn({ data: { id, name: trimmedName, description: editDescription.trim() || null } });
+      setEditingId(null);
+      await refreshBrands();
+      setNotice("Marca actualizada.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo actualizar la marca.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleArchive(brand: Brand) {
+    if (!window.confirm(`¿Archivar la marca “${brand.name}”? Sus piezas y cuentas se conservarán sin marca.`)) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await archiveBrandFn({ data: { id: brand.id } });
+      if (editingId === brand.id) setEditingId(null);
+      await refreshBrands();
+      setNotice("Marca archivada.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo archivar la marca.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <PageSection title="Marcas" detail="Organiza tus piezas de contenido y cuentas sociales por marca o proyecto.">
+    {error && <p className="content-feedback" role="alert">{error}</p>}
+    {notice && <p className="content-feedback">{notice}</p>}
+    {loading ? <SkeletonRows count={2} label="Cargando marcas" variant="compact" />
+      : brands.length === 0 ? <p className="content-empty">Todavía no has creado marcas. Usa el formulario para añadir la primera.</p>
+        : brands.map((brand) => (
+          <div className="preference-row" key={brand.id}>
+            {editingId === brand.id ? (
+              <form className="content-edit-form" style={{ width: "100%" }} onSubmit={(event) => void handleSaveEdit(event, brand.id)}>
+                <div className="content-fields">
+                  <label>
+                    Nombre
+                    <input value={editName} maxLength={80} required disabled={busy} onChange={(event) => setEditName(event.target.value)} />
+                  </label>
+                  <label>
+                    Descripción
+                    <input value={editDescription} maxLength={300} disabled={busy} onChange={(event) => setEditDescription(event.target.value)} />
+                  </label>
+                </div>
+                <div className="content-row-actions">
+                  <button className="primary-button" type="submit" disabled={busy}>Guardar</button>
+                  <button className="quiet-button" type="button" disabled={busy} onClick={() => setEditingId(null)}>Cancelar</button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <div>
+                  <strong>{brand.name}</strong>
+                  {brand.description && <p>{brand.description}</p>}
+                  <p>{brand.content_count} {brand.content_count === 1 ? "pieza" : "piezas"} · {brand.account_count} {brand.account_count === 1 ? "cuenta" : "cuentas"}</p>
+                </div>
+                <div className="content-row-actions">
+                  <button className="quiet-button" type="button" disabled={busy} onClick={() => startEdit(brand)}>Editar</button>
+                  <button className="quiet-button delete-content-button" type="button" disabled={busy} onClick={() => void handleArchive(brand)}>Archivar</button>
+                </div>
+              </>
+            )}
+          </div>
+        ))}
+    <form className="content-edit-form" style={{ marginTop: 18 }} onSubmit={(event) => void handleCreate(event)}>
+      <div className="content-fields">
+        <label>
+          Nueva marca
+          <input placeholder="Nombre de la marca" value={name} maxLength={80} required disabled={busy} onChange={(event) => setName(event.target.value)} />
+        </label>
+        <label>
+          Descripción (opcional)
+          <input placeholder="Descripción breve" value={description} maxLength={300} disabled={busy} onChange={(event) => setDescription(event.target.value)} />
+        </label>
+      </div>
+      <div className="content-row-actions">
+        <button className="primary-button" type="submit" disabled={busy}>Crear marca</button>
+      </div>
+    </form>
+  </PageSection>;
+}
+
 export function SettingsPage() {
   return <StudioShell active="ajustes">
     <PageIntro title="Ajustes" subtitle="Opciones de conexión y apariencia de tu estudio." />
+    <BrandsSection />
     <PageSection title="Apariencia" detail="El modo oscuro se abre por defecto. Puedes cambiarlo desde el botón de tema en la barra superior.">
       <p className="settings-hint">La preferencia de tema se guarda en este navegador.</p>
     </PageSection>

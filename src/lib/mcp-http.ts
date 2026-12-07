@@ -12,10 +12,12 @@ const OPENAI_ORIGINS = new Set(["https://chatgpt.com", "https://chat.openai.com"
 
 const TOOL_SCOPES: Record<string, string[]> = {
   get_profile: ["nex:read"],
+  list_brands: ["nex:read"],
   list_content: ["nex:read"],
   list_instagram_accounts: ["nex:read"],
   list_social_accounts: ["nex:read"],
   create_content: ["nex:write"],
+  move_content_to_brand: ["nex:write"],
   start_video_upload: ["nex:write"],
   upload_video_part: ["nex:write"],
   complete_video_upload: ["nex:write"],

@@ -4,6 +4,7 @@ import { logoutFn } from "../lib/auth";
 import { listMcpTokensFn, revokeMcpTokenFn, type McpTokenSummary } from "../lib/mcp";
 import { listMcpOAuthGrantsFn, revokeMcpOAuthGrantFn, type McpOAuthGrantSummary } from "../lib/mcp-oauth-client";
 import { createHermesInstallLink } from "../lib/mcp-oauth-protocol";
+import { BrandProvider, useBrands } from "./brand-context";
 import { SessionShellSkeleton, SkeletonRows } from "./loading-skeletons";
 import { useStudioSession } from "./studio-session";
 
@@ -230,6 +231,25 @@ function McpConnectionDialog({ onClose }: { onClose: () => void }) {
   </div>;
 }
 
+function BrandBreadcrumbSelect() {
+  const { brands, activeBrandId, setActiveBrandId } = useBrands();
+  if (brands.length === 0) return <span>Mi estudio</span>;
+  return (
+    <select
+      aria-label="Marca activa"
+      className="mcp-client-select"
+      style={{ width: "auto", minHeight: 30, padding: "0 8px", fontSize: 11 }}
+      value={activeBrandId ?? "all"}
+      onChange={(event) => setActiveBrandId(event.target.value === "all" ? null : event.target.value)}
+    >
+      <option value="all">Todas las marcas</option>
+      {brands.map((brand) => (
+        <option key={brand.id} value={brand.id}>{brand.name}</option>
+      ))}
+    </select>
+  );
+}
+
 export function StudioShell({ active, children }: { active: ViewKey; children: ReactNode }) {
   const { user, checked } = useStudioSession();
   const [theme, setTheme] = useState<Theme>("dark");
@@ -280,7 +300,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
 
   if (!checked || !user) return <SessionShellSkeleton />;
 
-  return <div className="app-shell">
+  return <BrandProvider><div className="app-shell">
     <aside className="sidebar" aria-label="Navegación principal">
       <Link className="brand" to="/" aria-label="Nex, inicio">
         <svg className="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M9 30 30 9M11 10l19 20M8 20h24" /><circle cx="9" cy="30" r="2.2" /><circle cx="30" cy="9" r="2.2" /><circle cx="30" cy="30" r="2.2" /></svg>
@@ -309,7 +329,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
 
     <main className="main-panel">
       <header className="topbar">
-        <div className="breadcrumb"><span>Mi estudio</span><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg><span className="breadcrumb-current">{navigation.find((item) => item.key === active)?.label ?? (active === "despliegues" ? "Despliegues" : "")}</span></div>
+        <div className="breadcrumb"><BrandBreadcrumbSelect /><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg><span className="breadcrumb-current">{navigation.find((item) => item.key === active)?.label ?? (active === "despliegues" ? "Despliegues" : "")}</span></div>
         <div className="topbar-actions">
           <form className="search-box" role="search" onSubmit={searchContent}>
             <Icon><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></Icon>
@@ -325,7 +345,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
       <div className="content-wrap">{children}</div>
     </main>
     {showMcp && <McpConnectionDialog onClose={() => setShowMcp(false)} />}
-  </div>;
+  </div></BrandProvider>;
 }
 
 export function PageIntro({ title, subtitle, note }: { title: string; subtitle: string; note?: string }) {
