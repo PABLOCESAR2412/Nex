@@ -352,4 +352,16 @@ describe("Nex views smoke", () => {
     expect(screen.getByRole("link", { name: /Por revisar/i })).toHaveAttribute("href", "/biblioteca?filtro=por_revisar");
     expect(screen.getByRole("link", { name: /Con error/i })).toHaveAttribute("href", "/biblioteca?filtro=con_error");
   });
+  it("renders public privacy policy at /privacidad without requiring a session", async () => {
+    vi.mocked(meFn).mockResolvedValue(null);
+    renderRoute("/privacidad");
+    expect(await screen.findByRole("heading", { level: 1, name: "Política de Privacidad" })).toBeInTheDocument();
+    expect(meFn).not.toHaveBeenCalled();
+  });
+  it("renders public terms of service at /terminos without requiring a session", async () => {
+    vi.mocked(meFn).mockResolvedValue(null);
+    renderRoute("/terminos");
+    expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
+    expect(meFn).not.toHaveBeenCalled();
+  });
 });

@@ -1059,3 +1059,20 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
   .library-row-compact .asset-monogram { width: 44px; height: 48px; font-size: 18px; }
   .library-editor-panel { padding-left: 0; }
 }
+
+/* Public legal pages (/privacidad, /terminos) */
+.legal-card { width: min(720px, 100%); gap: 22px; padding: clamp(24px, 4vw, 36px); }
+.legal-header { display: grid; gap: 6px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.legal-brand { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.legal-brand .brand { font-size: 22px; }
+.legal-date { color: var(--quiet); font-size: 11px; }
+.legal-header .auth-subtitle { margin: 0; font-size: 13px; line-height: 1.5; }
+.legal-body { display: grid; gap: 18px; }
+.legal-section { display: grid; gap: 8px; }
+.legal-section h2 { margin: 0; color: var(--ivory); font: 500 19px/1.2 Georgia, "Times New Roman", serif; letter-spacing: -.015em; }
+.legal-section p, .legal-section li { margin: 0; color: var(--text); font-size: 13px; line-height: 1.65; }
+.legal-section ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.legal-section a { color: var(--sage-300); text-decoration: underline; text-underline-offset: 3px; }
+.legal-nav { display: flex; flex-wrap: wrap; gap: 10px 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.legal-nav .quiet-button { font-size: 12px; }
+.legal-nav .quiet-button[aria-current="page"] { color: var(--ivory); text-decoration: underline; text-underline-offset: 4px; }

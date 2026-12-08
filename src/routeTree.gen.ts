@@ -17,6 +17,8 @@ import { Route as CuentasRouteImport } from './routes/cuentas'
 import { Route as DesplieguesRouteImport } from './routes/despliegues'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PasswordRouteImport } from './routes/password'
+import { Route as PrivacidadRouteImport } from './routes/privacidad'
+import { Route as TerminosRouteImport } from './routes/terminos'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known.oauth-authorization-server'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
@@ -79,6 +81,16 @@ const LoginRoute = LoginRouteImport.update({
 const PasswordRoute = PasswordRouteImport.update({
   id: '/password',
   path: '/password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadRoute = PrivacidadRouteImport.update({
+  id: '/privacidad',
+  path: '/privacidad',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TerminosRoute = TerminosRouteImport.update({
+  id: '/terminos',
+  path: '/terminos',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotwellKnownOauthAuthorizationServerRoute =
@@ -217,6 +229,8 @@ export interface FileRoutesByFullPath {
   '/despliegues': typeof DesplieguesRoute
   '/login': typeof LoginRoute
   '/password': typeof PasswordRoute
+  '/privacidad': typeof PrivacidadRoute
+  '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/mcp': typeof ApiMcpRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -250,6 +264,8 @@ export interface FileRoutesByTo {
   '/despliegues': typeof DesplieguesRoute
   '/login': typeof LoginRoute
   '/password': typeof PasswordRoute
+  '/privacidad': typeof PrivacidadRoute
+  '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/mcp': typeof ApiMcpRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -284,6 +300,8 @@ export interface FileRoutesById {
   '/despliegues': typeof DesplieguesRoute
   '/login': typeof LoginRoute
   '/password': typeof PasswordRoute
+  '/privacidad': typeof PrivacidadRoute
+  '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/mcp': typeof ApiMcpRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -319,6 +337,8 @@ export interface FileRouteTypes {
     | '/despliegues'
     | '/login'
     | '/password'
+    | '/privacidad'
+    | '/terminos'
     | '/.well-known/oauth-authorization-server'
     | '/api/mcp'
     | '/oauth/authorize'
@@ -352,6 +372,8 @@ export interface FileRouteTypes {
     | '/despliegues'
     | '/login'
     | '/password'
+    | '/privacidad'
+    | '/terminos'
     | '/.well-known/oauth-authorization-server'
     | '/api/mcp'
     | '/oauth/authorize'
@@ -385,6 +407,8 @@ export interface FileRouteTypes {
     | '/despliegues'
     | '/login'
     | '/password'
+    | '/privacidad'
+    | '/terminos'
     | '/.well-known/oauth-authorization-server'
     | '/api/mcp'
     | '/oauth/authorize'
@@ -419,6 +443,8 @@ export interface RootRouteChildren {
   DesplieguesRoute: typeof DesplieguesRoute
   LoginRoute: typeof LoginRoute
   PasswordRoute: typeof PasswordRoute
+  PrivacidadRoute: typeof PrivacidadRoute
+  TerminosRoute: typeof TerminosRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   ApiMcpRoute: typeof ApiMcpRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
@@ -500,6 +526,20 @@ declare module '@tanstack/react-router' {
       path: '/password'
       fullPath: '/password'
       preLoaderRoute: typeof PasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidad': {
+      id: '/privacidad'
+      path: '/privacidad'
+      fullPath: '/privacidad'
+      preLoaderRoute: typeof PrivacidadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terminos': {
+      id: '/terminos'
+      path: '/terminos'
+      fullPath: '/terminos'
+      preLoaderRoute: typeof TerminosRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.well-known/oauth-authorization-server': {
@@ -675,6 +715,8 @@ const rootRouteChildren: RootRouteChildren = {
   DesplieguesRoute: DesplieguesRoute,
   LoginRoute: LoginRoute,
   PasswordRoute: PasswordRoute,
+  PrivacidadRoute: PrivacidadRoute,
+  TerminosRoute: TerminosRoute,
   DotwellKnownOauthAuthorizationServerRoute:
     DotwellKnownOauthAuthorizationServerRoute,
   ApiMcpRoute: ApiMcpRoute,

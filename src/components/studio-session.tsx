@@ -7,13 +7,15 @@ type StudioSession = { user: StudioUser | null; checked: boolean };
 
 const StudioSessionContext = createContext<StudioSession | null>(null);
 
+const PUBLIC_ROUTES = new Set(["/login", "/privacidad", "/terminos"]);
+
 export function StudioSessionProvider({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [session, setSession] = useState<StudioSession>({ user: null, checked: false });
   const request = useRef<Promise<StudioUser | null> | null>(null);
 
   useEffect(() => {
-    if (pathname === "/login" || session.checked) return;
+    if (PUBLIC_ROUTES.has(pathname) || session.checked) return;
     let cancelled = false;
     request.current ??= meFn() as Promise<StudioUser | null>;
 
