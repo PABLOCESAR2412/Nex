@@ -19,6 +19,9 @@ export type RuntimeEnv = {
   NEX_OAUTH_REGISTRATION_LIMITER?: RateLimitBinding;
   NEX_LOGIN_LIMITER?: RateLimitBinding;
   NEX_ALLOWED_EMAIL?: string;
+  NEX_ALLOWED_EMAILS?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM_EMAIL?: string;
   INSTAGRAM_APP_ID?: string;
   INSTAGRAM_APP_SECRET?: string;
   INSTAGRAM_TOKEN_ENCRYPTION_KEY?: string;

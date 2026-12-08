@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useBrands } from "./brand-context";
-import { Icon, PrototypeNotice, StudioShell } from "./studio-shell";
+import { Icon, PageIntro, PrototypeNotice, StudioShell } from "./studio-shell";
 import { SkeletonRows } from "./loading-skeletons";
 import { PageSection, stateLabels } from "./studio-ui";
 import { listContentFn, type ContentItem, type ContentState } from "../lib/content";
@@ -19,7 +19,7 @@ function mondayOf(date: Date) {
 }
 
 function CalendarContent() {
-  const { activeBrandId } = useBrands();
+  const { activeBrandId, activeBrand } = useBrands();
   const [items, setItems] = useState<ContentItem[]>([]);
   const [accounts, setAccounts] = useState<SocialAccountSummary[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,7 +39,11 @@ function CalendarContent() {
   useEffect(() => {
     let cancelled = false;
     listSocialAccountsFn()
-      .then((result) => { if (!cancelled) setAccounts(result.accounts); })
+      .then((result) => {
+        if (!cancelled) {
+          setAccounts(result.accounts.filter((account) => account.provider !== "buffer"));
+        }
+      })
       .catch(() => undefined);
     return () => { cancelled = true; };
   }, []);
@@ -47,6 +51,10 @@ function CalendarContent() {
   const scopedItems = useMemo(
     () => (activeBrandId ? items.filter((item) => item.brand_id === activeBrandId) : items),
     [items, activeBrandId],
+  );
+  const scopedAccounts = useMemo(
+    () => (activeBrandId ? accounts.filter((account) => account.brand_id === activeBrandId) : accounts),
+    [accounts, activeBrandId],
   );
 
   const today = new Date();
@@ -71,7 +79,11 @@ function CalendarContent() {
   const readyUnscheduled = scopedItems.filter((item) => item.state === "aprobada" && !item.scheduled_at);
 
   return <>
-    <PageIntroWrapper />
+    <PageIntro
+      title="Calendario"
+      subtitle={activeBrand ? `Programación aislada de «${activeBrand.name}».` : "Cada pieza en su momento, cada canal en su ritmo."}
+      note={activeBrand ? activeBrand.name : "Centro de control"}
+    />
     <PrototypeNotice>Las fechas y publicaciones programadas se cargan desde tu biblioteca. Si eliges una cuenta al programar, Nex publica automáticamente a esa hora.</PrototypeNotice>
     {error && <p className="content-feedback" role="alert">{error}</p>}
     <section className="schedule-toolbar" aria-label="Controles del calendario">
@@ -102,7 +114,7 @@ function CalendarContent() {
       {loading ? <SkeletonRows count={3} label="Cargando publicaciones programadas" variant="compact" /> : scheduled.length === 0 ? <p className="content-empty">Todavía no hay piezas programadas. Añade una fecha desde la biblioteca.</p> : <ul className="schedule-list">
         {scheduled.map((item) => {
           const date = new Date(item.scheduled_at!);
-          const targetAccount = item.publish_account_id ? accounts.find((account) => account.id === item.publish_account_id) : undefined;
+          const targetAccount = item.publish_account_id ? scopedAccounts.find((account) => account.id === item.publish_account_id) : undefined;
           const accountText = targetAccount ? `${targetAccount.platform} · ${targetAccount.handle}` : "Publicación automática activa";
           const scheduleNote = item.schedule_error
             ? `${targetAccount ? `${targetAccount.handle} · ` : ""}Error: ${item.schedule_error}`
@@ -132,10 +144,4 @@ function CalendarContent() {
 
 export function CalendarPage() {
   return <StudioShell active="calendario"><CalendarContent /></StudioShell>;
-}
-
-function PageIntroWrapper() {
-  return <section className="page-intro" aria-labelledby="page-title">
-    <div><h1 id="page-title">Calendario</h1><p className="welcome-subtitle">Cada pieza en su momento, cada canal en su ritmo.</p></div>
-  </section>;
 }

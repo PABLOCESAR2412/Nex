@@ -6,6 +6,7 @@ import { SkeletonRows } from "./loading-skeletons";
 import { listContentFn, type ContentItem, type ContentState } from "../lib/content";
 import { countLibraryFilters } from "../lib/library-filters";
 import { getPublishOverviewFn, type PublishOverview } from "../lib/publish-overview";
+import { listSocialAccountsFn, type SocialAccountSummary } from "../lib/social";
 
 const stateLabels: Record<ContentState, string> = {
   borrador: "Borrador",
@@ -35,8 +36,9 @@ function humanDay(date: Date, today: Date) {
 }
 
 function HomeContent() {
-  const { activeBrandId } = useBrands();
+  const { brands, loading: brandsLoading, activeBrandId, activeBrand, setActiveBrandId } = useBrands();
   const [items, setItems] = useState<ContentItem[]>([]);
+  const [accounts, setAccounts] = useState<SocialAccountSummary[]>([]);
   const [overview, setOverview] = useState<PublishOverview>({ attention: [], awaiting: [], metrics: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +55,18 @@ function HomeContent() {
 
   useEffect(() => {
     let cancelled = false;
+    listSocialAccountsFn()
+      .then((result) => {
+        if (!cancelled) {
+          setAccounts(result.accounts.filter((account) => account.provider === "nex"));
+        }
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
     getPublishOverviewFn()
       .then((result) => { if (!cancelled && result) setOverview(result); })
       .catch(() => undefined);
@@ -65,10 +79,18 @@ function HomeContent() {
   );
   const scopedItemIds = useMemo(() => new Set(scopedItems.map((item) => item.id)), [scopedItems]);
   const visibleOverview = useMemo(() => {
-    if (!activeBrandId) return overview;
+    const cleanAttention = overview.attention.filter((job) => job.provider !== "buffer");
+    const cleanAwaiting = overview.awaiting.filter((job) => job.provider !== "buffer");
+    if (!activeBrandId) {
+      return {
+        attention: cleanAttention,
+        awaiting: cleanAwaiting,
+        metrics: overview.metrics,
+      };
+    }
     return {
-      attention: overview.attention.filter((job) => scopedItemIds.has(job.content_id)),
-      awaiting: overview.awaiting.filter((job) => scopedItemIds.has(job.content_id)),
+      attention: cleanAttention.filter((job) => scopedItemIds.has(job.content_id)),
+      awaiting: cleanAwaiting.filter((job) => scopedItemIds.has(job.content_id)),
       metrics: overview.metrics.filter((metric) => scopedItemIds.has(metric.content_id)),
     };
   }, [activeBrandId, overview, scopedItemIds]);
@@ -91,23 +113,90 @@ function HomeContent() {
   const dateLine = today.toLocaleDateString("es-EC", { weekday: "long", day: "numeric", month: "long" }).toUpperCase();
 
   return <>
-    <section className="welcome-row" aria-labelledby="page-title">
-      <div>
-        <p className="date-line">{dateLine}</p>
-        <h1 id="page-title">Tu estudio de contenido</h1>
-        <p className="welcome-subtitle">Crea, revisa y organiza tus piezas desde un mismo lugar.</p>
-      </div>
-      <Link className="primary-button" to="/biblioteca"><Icon><path d="M12 5v14M5 12h14" /></Icon><span>Crear pieza</span></Link>
-    </section>
+    {activeBrandId === null ? (
+      <section className="welcome-row" aria-labelledby="page-title">
+        <div>
+          <p className="date-line">{dateLine}</p>
+          <h1 id="page-title">Centro de control</h1>
+          <p className="welcome-subtitle">Administra tus perfiles aislados desde tu cuenta. Cada perfil tiene su propia biblioteca, calendario y redes.</p>
+        </div>
+        <Link className="primary-button" to="/ajustes"><Icon><path d="M12 5v14M5 12h14" /></Icon><span>Gestionar perfiles</span></Link>
+      </section>
+    ) : (
+      <section className="welcome-row" aria-labelledby="page-title">
+        <div>
+          <p className="date-line">{dateLine}</p>
+          <h1 id="page-title">{activeBrand?.name ?? "Perfil aislado"}</h1>
+          <p className="welcome-subtitle">{activeBrand?.description || "Espacio aislado: biblioteca, calendario y redes de este perfil."}</p>
+        </div>
+        <div className="content-row-actions">
+          <button type="button" className="quiet-button" onClick={() => setActiveBrandId(null)}>Volver al centro de control</button>
+          <Link className="primary-button" to="/biblioteca"><Icon><path d="M12 5v14M5 12h14" /></Icon><span>Crear pieza</span></Link>
+        </div>
+      </section>
+    )}
 
     {error && <p className="content-feedback" role="alert">{error}</p>}
+
+    {activeBrandId === null && (
+      <section className="page-section" aria-label="Perfiles aislados">
+        <div className="page-section-heading">
+          <div>
+            <h2>Perfiles aislados</h2>
+            <p>Entra a un perfil para trabajar únicamente con su biblioteca, calendario y cuentas conectadas.</p>
+          </div>
+        </div>
+        {brandsLoading ? (
+          <SkeletonRows count={2} label="Cargando perfiles" variant="compact" />
+        ) : brands.length === 0 ? (
+          <div className="home-empty-state">
+            Aún no tienes perfiles creados en tu cuenta.{" "}
+            <Link to="/ajustes">Crea tu primer perfil en Ajustes</Link> para aislar su biblioteca, calendario y redes sociales.
+          </div>
+        ) : (
+          <div className="control-center-grid">
+            {brands.map((brand) => {
+              const connected = accounts.filter(
+                (account) => account.brand_id === brand.id && account.provider === "nex" && account.status === "conectada",
+              );
+              const hasInstagram = connected.some((account) => account.platform === "Instagram");
+              const hasTikTok = connected.some((account) => account.platform === "TikTok");
+              return (
+                <article className="profile-card" key={brand.id}>
+                  <div>
+                    <div className="library-title-line">
+                      {brand.color && <span className="brand-chip"><i style={{ background: brand.color }} aria-hidden="true" />Perfil</span>}
+                      <h3>{brand.name}</h3>
+                    </div>
+                    <p className="campaign-description">{brand.description || "Perfil aislado sin descripción."}</p>
+                  </div>
+                  <div className="profile-card-stats">
+                    <span><strong>{brand.content_count}</strong> {brand.content_count === 1 ? "pieza" : "piezas"}</span>
+                    <span><strong>{connected.length}</strong> {connected.length === 1 ? "cuenta conectada" : "cuentas conectadas"}</span>
+                  </div>
+                  <div className="library-compact-meta">
+                    {hasInstagram && <span className="brand-chip">IG</span>}
+                    {hasTikTok && <span className="brand-chip">TikTok</span>}
+                    {!hasInstagram && !hasTikTok && <span className="account-status-muted">Sin redes conectadas</span>}
+                  </div>
+                  <button type="button" className="primary-button" onClick={() => setActiveBrandId(brand.id)}>
+                    Entrar al perfil
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    )}
+
     {visibleOverview.attention.length > 0 && (
       <section className="page-section" aria-label="Envíos que requieren revisión">
         <div className="page-section-heading"><div><h2>Requiere atención</h2><p>Publicaciones con error o sin confirmación final de la plataforma.</p></div></div>
         <ul className="schedule-list">
           {visibleOverview.attention.map((job) => (
             <li className="schedule-row" key={job.id}>
-              <div className="schedule-title"><strong>{job.title}</strong><small>{job.platform} · {job.provider === "buffer" ? "Buffer" : "Directo"} · {job.error || job.status}</small></div>
+              <div className="schedule-title"><strong>{job.title}</strong><small>{job.platform} · Directo · {job.error || job.status}</small></div>
               <Link className="quiet-button" to="/biblioteca" search={{ filtro: "con_error" } as never}>Revisar</Link>
             </li>
           ))}
@@ -116,7 +205,7 @@ function HomeContent() {
     )}
     {visibleOverview.awaiting.length > 0 && (
       <section className="page-section" aria-label="Borradores pendientes en redes">
-        <div className="page-section-heading"><div><h2>Pendientes en tu app</h2><p>Videos entregados a la bandeja de TikTok o Buffer para completar el envío.</p></div></div>
+        <div className="page-section-heading"><div><h2>Pendientes en tu app</h2><p>Videos entregados a la bandeja de TikTok para completar el envío.</p></div></div>
         <ul className="schedule-list">
           {visibleOverview.awaiting.map((job) => (
             <li className="schedule-row" key={job.id}>

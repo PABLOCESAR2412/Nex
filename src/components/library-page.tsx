@@ -116,20 +116,23 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
 
   const effectiveBrandId = brandId || null;
   const validAccounts = accounts.filter((account) => {
-    const brandCompatible = !effectiveBrandId || !account.brand_id || account.brand_id === effectiveBrandId;
-    if (!brandCompatible) return false;
+    if (account.provider !== "nex") return false;
+    if (!effectiveBrandId || account.brand_id !== effectiveBrandId) return false;
     const formats = ["video/mp4", "video/quicktime"];
-    if (account.platform === "TikTok" && account.provider === "nex") formats.push("video/webm");
+    if (account.platform === "TikTok") formats.push("video/webm");
     return formats.includes(item.asset_content_type ?? "");
   });
+  const hasProfileAccounts = Boolean(
+    effectiveBrandId && accounts.some((account) => account.provider === "nex" && account.brand_id === effectiveBrandId),
+  );
+  const needsProfileIsolationNotice = !effectiveBrandId || !hasProfileAccounts;
   const selectedAccount = validAccounts.find((account) => account.id === publishAccountId)
     ?? (validAccounts.length === 1 ? validAccounts[0] : undefined);
   const [publicationJobs, setPublicationJobs] = useState<Record<string, string>>({});
   const publishLabel = publishing ? "Procesando…"
     : !selectedAccount ? "Enviar video"
       : publicationJobs[selectedAccount.id] ? "Consultar estado"
-        : selectedAccount.provider === "buffer" ? "Enviar a Buffer"
-          : selectedAccount.platform === "TikTok" ? "Enviar a TikTok" : "Publicar Reel";
+        : selectedAccount.platform === "TikTok" ? "Enviar a TikTok" : "Publicar Reel";
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -213,24 +216,22 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
     const account = selectedAccount;
     if (!account) return;
     const knownJob = publicationJobs[account.id];
-    const viaBuffer = account.provider === "buffer";
-    const tiktokInbox = account.platform === "TikTok" && !viaBuffer;
+    const tiktokInbox = account.platform === "TikTok";
     if (!knownJob && (title !== item.title || description !== (item.description ?? ""))) {
       setMessage("Guarda el título y la descripción antes de enviar el video.");
       return;
     }
     const destination = `${accountLabel(account, accounts)} en ${account.platform}`;
-    const provider = viaBuffer ? "Buffer" : account.platform;
-    const confirmation = viaBuffer
-      ? `¿Enviar a Buffer el video “${item.title}” para publicarlo en ${destination}?`
-      : tiktokInbox ? `¿Enviar el video “${item.title}” a la bandeja de ${destination}?`
-        : `¿Publicar el video “${item.title}” como Reel para ${destination}?`;
+    const provider = account.platform;
+    const confirmation = tiktokInbox
+      ? `¿Enviar el video “${item.title}” a la bandeja de ${destination}?`
+      : `¿Publicar el video “${item.title}” como Reel para ${destination}?`;
     if (!knownJob && !window.confirm(confirmation)) return;
     setMessage(null);
     setTikTokCaption(null);
     setPublishing(true);
     try {
-      const endpoint = viaBuffer ? "/api/social/buffer/publish" : tiktokInbox ? "/api/social/tiktok/upload" : "/api/social/instagram/publish";
+      const endpoint = tiktokInbox ? "/api/social/tiktok/upload" : "/api/social/instagram/publish";
       async function requestPublication(body: object) {
         const response = await fetch(endpoint, {
           method: "POST",
@@ -247,7 +248,7 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
       const jobId = result.jobId!;
       setPublicationJobs((jobs) => ({ ...jobs, [account.id]: jobId }));
 
-      const maxChecks = viaBuffer ? 5 : 24;
+      const maxChecks = 24;
       for (let attempt = 0; attempt <= maxChecks; attempt++) {
         if (result.status === "published") {
           setState("publicada");
@@ -256,12 +257,8 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
           return;
         }
         if (result.status === "awaiting_user") {
-          if (tiktokInbox) {
-            setTikTokCaption(result.caption ?? null);
-            setMessage(`Video en la bandeja de ${destination}. Abre la notificación, revisa el texto y publica desde TikTok.`);
-          } else {
-            setMessage(result.detail ?? `Abre Buffer para revisar y completar la publicación de ${destination}.`);
-          }
+          setTikTokCaption(result.caption ?? null);
+          setMessage(`Video en la bandeja de ${destination}. Abre la notificación, revisa el texto y publica desde TikTok.`);
           return;
         }
         if (result.status === "failed") setPublicationJobs(({ [account.id]: _, ...jobs }) => jobs);
@@ -270,7 +267,7 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
         }
         if (attempt === maxChecks) break;
         setMessage(`${provider} está procesando el video…`);
-        await new Promise((resolve) => setTimeout(resolve, tiktokInbox || viaBuffer ? 4000 : 2500));
+        await new Promise((resolve) => setTimeout(resolve, tiktokInbox ? 4000 : 2500));
         result = await requestPublication({ action: "check", jobId });
       }
       setMessage(`El video sigue procesándose en ${provider}. Puedes consultar su estado.`);
@@ -354,9 +351,9 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
         <label>Canales previstos<input value={channels} onChange={(e) => setChannels(e.target.value)} placeholder="Instagram, TikTok…" maxLength={200} /></label>
         <label>Fecha y hora<input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} /></label>
         {(brands.length > 0 || item.brand_id) && (
-          <label>Marca
+          <label>Perfil
             <select value={brandId} onChange={(e) => { setBrandId(e.target.value); setScheduleAccountId(""); setPublishAccountId(""); }}>
-              <option value="">Sin marca</option>
+              <option value="">Sin perfil asignado</option>
               {brands.map((brand) => (
                 <option key={brand.id} value={brand.id}>{brand.name}</option>
               ))}
@@ -391,6 +388,9 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
         <button className="quiet-button delete-content-button" type="button" disabled={saving || uploading || publishing} onClick={() => void remove()}>Eliminar pieza</button>
       </div>
     </form>
+    {needsProfileIsolationNotice && (
+      <p className="content-feedback">Asigna un perfil a la pieza y a la cuenta para aislar y publicar.</p>
+    )}
     {item.schedule_error && <p className="content-feedback" role="alert">Programación: {item.schedule_error}</p>}
     {uploading && <div className="upload-progress" role="status"><progress value={progress} max={100} />Subiendo archivo… {progress}%</div>}
     {message && <p className="content-feedback" role="status">{message}</p>}
@@ -417,7 +417,7 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
 }
 
 function LibraryContent() {
-  const { brands, activeBrandId } = useBrands();
+  const { brands, activeBrandId, activeBrand } = useBrands();
   const navigate = useNavigate();
   const searchStr = useRouterState({ select: (state) => state.location.searchStr });
   const [items, setItems] = useState<ContentItem[]>([]);
@@ -456,8 +456,11 @@ function LibraryContent() {
     let cancelled = false;
     listSocialAccountsFn()
       .then((result) => {
-        if (!cancelled) setSocialAccounts(result.accounts.filter((account) => account.status === "conectada"
-          && (account.provider !== "buffer" || result.configured.Buffer)));
+        if (!cancelled) {
+          setSocialAccounts(
+            result.accounts.filter((account) => account.provider === "nex" && account.status === "conectada"),
+          );
+        }
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
@@ -524,16 +527,26 @@ function LibraryContent() {
       ? "Ordenado por creación."
       : "Ordenado por última actividad.";
 
+  const scopedAccountsCount = activeBrandId
+    ? socialAccounts.filter((account) => account.brand_id === activeBrandId).length
+    : socialAccounts.length;
+
   return <>
-    <PageIntro title="Biblioteca" subtitle="Videos, guiones y referencias de tu estudio." />
-    {!loading && socialAccounts.length === 0 && <p className="content-feedback">Conecta Instagram o TikTok desde <a href="/cuentas">Cuentas</a> para enviar tus videos.</p>}
+    <PageIntro
+      title="Biblioteca"
+      subtitle={activeBrand ? `Piezas y guiones aislados de «${activeBrand.name}».` : "Videos, guiones y referencias de tu estudio."}
+      note={activeBrand ? activeBrand.name : "Centro de control"}
+    />
+    {!loading && scopedAccountsCount === 0 && (
+      <p className="content-feedback">Conecta Instagram o TikTok desde <a href="/cuentas">Cuentas</a> para enviar tus videos.</p>
+    )}
     {error && <p className="prototype-notice" role="alert">{error}</p>}
     <form className={`library-toolbar${requiresBrandSelection ? " library-toolbar-with-brand" : ""}`} onSubmit={handleCreate}>
       <div className="library-search"><Icon><path d="M12 5v14M5 12h14" /></Icon><input aria-label="Título de la nueva pieza" placeholder="Título de la nueva pieza" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required /></div>
       <div className="library-search"><input aria-label="Canales previstos" placeholder="Canales previstos · Instagram, TikTok…" value={channels} onChange={(e) => setChannels(e.target.value)} maxLength={200} /></div>
       {requiresBrandSelection && (
-        <select aria-label="Marca de la nueva pieza" className="library-brand-select" value={createBrandId} onChange={(e) => setCreateBrandId(e.target.value)} required>
-          <option value="">Elige una marca…</option>
+        <select aria-label="Perfil de la nueva pieza" className="library-brand-select" value={createBrandId} onChange={(e) => setCreateBrandId(e.target.value)} required>
+          <option value="">Elige un perfil…</option>
           {brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
         </select>
       )}
@@ -570,7 +583,9 @@ function LibraryContent() {
           {visibleItems.map((item) => {
             const isExpanded = expandedId === item.id;
             const brand = !activeBrandId && item.brand_id ? brands.find((b) => b.id === item.brand_id) : undefined;
-            const targetAccount = item.publish_account_id ? socialAccounts.find((a) => a.id === item.publish_account_id) : undefined;
+            const targetAccount = item.publish_account_id
+              ? socialAccounts.find((a) => a.id === item.publish_account_id && (!item.brand_id || a.brand_id === item.brand_id))
+              : undefined;
             const scheduledLabel = item.scheduled_at
               ? new Date(item.scheduled_at).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" })
               : "Sin fecha";

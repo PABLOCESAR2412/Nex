@@ -233,7 +233,7 @@ function McpConnectionDialog({ onClose }: { onClose: () => void }) {
 
 function BrandBreadcrumbSelect() {
   const { brands, activeBrandId, setActiveBrandId } = useBrands();
-  if (brands.length === 0) return <span>Mi estudio</span>;
+  if (brands.length === 0) return <span>Centro de control</span>;
   return (
     <select
       aria-label="Marca activa"
@@ -242,7 +242,7 @@ function BrandBreadcrumbSelect() {
       value={activeBrandId ?? "all"}
       onChange={(event) => setActiveBrandId(event.target.value === "all" ? null : event.target.value)}
     >
-      <option value="all">Todas las marcas</option>
+      <option value="all">Centro de control</option>
       {brands.map((brand) => (
         <option key={brand.id} value={brand.id}>{brand.name}</option>
       ))}

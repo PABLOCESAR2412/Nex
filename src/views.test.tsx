@@ -5,7 +5,12 @@ import { beforeEach, vi } from "vitest";
 import { routeTree } from "./routeTree.gen";
 import { SessionShellSkeleton } from "./components/loading-skeletons";
 import { resetBrandCache } from "./components/brand-context";
-import { meFn } from "./lib/auth";
+import {
+  meFn,
+  registrationOpenFn,
+  requestPasswordResetFn,
+  resetPasswordWithCodeFn,
+} from "./lib/auth";
 import { listBrandsFn } from "./lib/brands";
 import { listContentFn } from "./lib/content";
 import { getPublishOverviewFn } from "./lib/publish-overview";
@@ -17,6 +22,9 @@ vi.mock("./lib/auth", async (importOriginal) => {
   return {
     ...actual,
     meFn: vi.fn().mockResolvedValue({ id: "test-user", name: "Pablo", email: "pablo@example.test", password_change_required: false }),
+    registrationOpenFn: vi.fn().mockResolvedValue({ open: true, emailResetAvailable: false }),
+    requestPasswordResetFn: vi.fn().mockResolvedValue({ ok: true, sent: false }),
+    resetPasswordWithCodeFn: vi.fn().mockResolvedValue({ ok: true, userId: "test-user" }),
   };
 });
 
@@ -50,6 +58,9 @@ describe("Nex views smoke", () => {
     resetBrandCache();
     window.localStorage.removeItem("nex-brand");
     vi.mocked(meFn).mockReset().mockResolvedValue({ id: "test-user", name: "Pablo", email: "pablo@example.test", password_change_required: false });
+    vi.mocked(registrationOpenFn).mockReset().mockResolvedValue({ open: true, emailResetAvailable: false });
+    vi.mocked(requestPasswordResetFn).mockReset().mockResolvedValue({ ok: true, sent: false });
+    vi.mocked(resetPasswordWithCodeFn).mockReset().mockResolvedValue({ ok: true, userId: "test-user" });
     vi.mocked(listBrandsFn).mockReset().mockResolvedValue([]);
     vi.mocked(listRegisteredUsersFn).mockReset().mockResolvedValue({ status: "not_configured" });
     vi.mocked(listSocialAccountsFn).mockReset().mockResolvedValue({ configured: { Instagram: false, TikTok: false, Buffer: false }, accounts: [] });
@@ -58,7 +69,7 @@ describe("Nex views smoke", () => {
   });
   it("checks the session only once while navigating between studio views", async () => {
     renderRoute("/");
-    await screen.findByRole("heading", { name: /tu estudio de contenido/i });
+    await screen.findByRole("heading", { name: /centro de control/i });
     expect(meFn).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("link", { name: "Biblioteca" }));
@@ -71,9 +82,62 @@ describe("Nex views smoke", () => {
   });
   it("renders home and hides unimplemented deployments from primary nav", async () => {
     renderRoute("/");
-    await waitFor(() => expect(screen.getByRole("heading", { name: /tu estudio de contenido/i })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: /centro de control/i })).toBeInTheDocument());
     const nav = screen.getByRole("navigation");
     expect(within(nav).queryByRole("link", { name: "Despliegues" })).not.toBeInTheDocument();
+  });
+  it("shows login, registration, and password recovery tabs on /login without failing when WebGL is unavailable", async () => {
+    vi.mocked(meFn).mockResolvedValue(null);
+    renderRoute("/login");
+    expect(await screen.findByRole("tab", { name: "Iniciar sesión" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Crear cuenta" })).toBeInTheDocument();
+    const recoverTab = screen.getByRole("tab", { name: "Recuperar" });
+    expect(recoverTab).toBeInTheDocument();
+    fireEvent.click(recoverTab);
+    expect(await screen.findByRole("heading", { name: /Recuperar contraseña/i })).toBeInTheDocument();
+  });
+  it("shows profile cards in control center mode and enters an isolated profile on click", async () => {
+    vi.mocked(listBrandsFn).mockResolvedValue([
+      { id: "brand-1", name: "Estudio Norte", description: "Canal principal", color: "#a9c094", archived_at: null, created_at: "2026-12-01 10:00:00", content_count: 3, account_count: 1 },
+      { id: "brand-2", name: "Café Sur", description: null, color: null, archived_at: null, created_at: "2026-12-02 10:00:00", content_count: 1, account_count: 0 },
+    ]);
+    vi.mocked(listSocialAccountsFn).mockResolvedValue({
+      configured: { Instagram: true, TikTok: false, Buffer: false },
+      accounts: [{
+        id: "ig-norte", brand_id: "brand-1", platform: "Instagram", provider: "nex", handle: "@norte_ig",
+        status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null,
+      }],
+    });
+    const base = {
+      description: null, script: null, type: "video", state: "borrador", channels: "Instagram",
+      asset_key: null, asset_name: null, asset_content_type: null, asset_size: null,
+      scheduled_at: null, publish_account_id: null, schedule_status: null, schedule_error: null,
+      created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-06T10:00:00Z",
+    };
+    const allItems = [
+      { ...base, id: "c-norte", brand_id: "brand-1", title: "Pieza de Norte" },
+      { ...base, id: "c-sur", brand_id: "brand-2", title: "Pieza de Sur" },
+    ];
+    vi.mocked(listContentFn).mockImplementation(async (arg?: { data?: { brandId?: string | null } }) => {
+      const brandId = arg?.data?.brandId;
+      return brandId ? allItems.filter((item) => item.brand_id === brandId) : allItems;
+    });
+
+    renderRoute("/");
+    expect(await screen.findByRole("heading", { level: 1, name: "Centro de control" })).toBeInTheDocument();
+    const grid = screen.getByRole("region", { name: "Perfiles aislados" });
+    expect(within(grid).getByRole("heading", { name: "Estudio Norte" })).toBeInTheDocument();
+    expect(within(grid).getByRole("heading", { name: "Café Sur" })).toBeInTheDocument();
+    expect(within(grid).getByText("IG")).toBeInTheDocument();
+
+    const enterButtons = within(grid).getAllByRole("button", { name: "Entrar al perfil" });
+    fireEvent.click(enterButtons[0]);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Estudio Norte" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Volver al centro de control" })).toBeInTheDocument();
+    await waitFor(() => expect(listContentFn).toHaveBeenCalledWith({ data: { brandId: "brand-1" } }));
+    expect(screen.getByText("Pieza de Norte")).toBeInTheDocument();
+    expect(screen.queryByText("Pieza de Sur")).not.toBeInTheDocument();
   });
   it("shows publish attention alerts and Instagram metrics on home", async () => {
     vi.mocked(getPublishOverviewFn).mockResolvedValue({
@@ -134,87 +198,84 @@ describe("Nex views smoke", () => {
       vi.unstubAllGlobals();
     }
   });
-  it("imports Buffer channels on request and keeps them separate from direct accounts", async () => {
-    const summary = { brand_id: null, status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null };
-    const configured = { Instagram: true, TikTok: false, Buffer: true };
-    const direct = { ...summary, platform: "Instagram", provider: "nex", id: "ig-direct", handle: "@estudio" } as const;
-    vi.mocked(listSocialAccountsFn)
-      .mockResolvedValueOnce({ configured, accounts: [direct] })
-      .mockResolvedValueOnce({
-        configured,
-        accounts: [
-          direct,
-          { ...summary, platform: "Instagram", provider: "buffer", id: "ig-buffer", handle: "@estudio" },
-          { ...summary, platform: "TikTok", provider: "buffer", id: "tt-buffer", handle: "@otra-cuenta", status: "requiere_atencion" },
-        ],
-      });
-    const fetch = vi.fn().mockResolvedValue(Response.json({ ok: true, synced: 2 }));
-    vi.stubGlobal("fetch", fetch);
-    try {
-      renderRoute("/cuentas");
-      const buffer = within(await screen.findByRole("region", { name: "Cuentas de Buffer" }));
-      expect(fetch).not.toHaveBeenCalled();
-      fireEvent.click(buffer.getByRole("button", { name: "Sincronizar canales" }));
-      expect(await buffer.findByText("Instagram · Buffer")).toBeInTheDocument();
-      expect(buffer.getByText("TikTok · Buffer")).toBeInTheDocument();
-      expect(buffer.getByText("Requiere atención")).toBeInTheDocument();
-      const instagram = within(screen.getByRole("region", { name: "Cuentas de Instagram" }));
-      expect(instagram.getByText("Instagram · Conexión directa")).toBeInTheDocument();
-      expect(instagram.queryByText("Instagram · Buffer")).not.toBeInTheDocument();
-      expect(fetch).toHaveBeenCalledWith("/api/social/buffer/sync", { method: "POST" });
-      expect(screen.getByText("Se sincronizaron 2 canales de Buffer.")).toBeInTheDocument();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+  it("hides Buffer completely on /cuentas and isolates accounts by active profile", async () => {
+    window.localStorage.setItem("nex-brand", "brand-1");
+    vi.mocked(listBrandsFn).mockResolvedValue([
+      { id: "brand-1", name: "Estudio Norte", description: null, color: null, archived_at: null, created_at: "2026-12-01 10:00:00", content_count: 1, account_count: 1 },
+      { id: "brand-2", name: "Café Sur", description: null, color: null, archived_at: null, created_at: "2026-12-02 10:00:00", content_count: 1, account_count: 1 },
+    ]);
+    const summary = { status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null };
+    vi.mocked(listSocialAccountsFn).mockResolvedValue({
+      configured: { Instagram: true, TikTok: true, Buffer: true },
+      accounts: [
+        { ...summary, id: "ig-norte", brand_id: "brand-1", platform: "Instagram", provider: "nex", handle: "@norte_ig" },
+        { ...summary, id: "ig-sur", brand_id: "brand-2", platform: "Instagram", provider: "nex", handle: "@sur_ig" },
+        { ...summary, id: "tt-sin-perfil", brand_id: null, platform: "TikTok", provider: "nex", handle: "TikTok sin perfil" },
+        { ...summary, id: "ig-buffer", brand_id: "brand-1", platform: "Instagram", provider: "buffer", handle: "@buffer_legacy" },
+      ],
+    });
+    renderRoute("/cuentas");
+    const instagram = within(await screen.findByRole("region", { name: "Cuentas de Instagram" }));
+    expect(screen.queryByRole("region", { name: "Cuentas de Buffer" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Buffer/i)).not.toBeInTheDocument();
+    expect(instagram.getByText("@norte_ig")).toBeInTheDocument();
+    expect(instagram.queryByText("@sur_ig")).not.toBeInTheDocument();
+    expect(instagram.queryByText("@buffer_legacy")).not.toBeInTheDocument();
+
+    const isolation = within(screen.getByRole("region", { name: "Cuentas sin perfil asignado" }));
+    expect(isolation.getByText("TikTok sin perfil")).toBeInTheDocument();
+    expect(isolation.getByRole("button", { name: "Asignar a este perfil" })).toBeInTheDocument();
   });
-  it("requires confirmation and checks the specific Buffer destination selected in the library", async () => {
-    const account = { brand_id: null, status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null };
+  it("requires confirmation, isolates accounts by profile, and publishes directly to Instagram in the library", async () => {
+    vi.mocked(listBrandsFn).mockResolvedValue([
+      { id: "brand-1", name: "Estudio Norte", description: null, color: null, archived_at: null, created_at: "2026-12-01 10:00:00", content_count: 1, account_count: 1 },
+      { id: "brand-2", name: "Café Sur", description: null, color: null, archived_at: null, created_at: "2026-12-02 10:00:00", content_count: 0, account_count: 1 },
+    ]);
+    const account = { status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null };
     vi.mocked(listSocialAccountsFn).mockResolvedValue({
       configured: { Instagram: true, TikTok: false, Buffer: true },
       accounts: [
-        { ...account, id: "ig-direct", platform: "Instagram", handle: "@estudio", provider: "nex" },
-        { ...account, id: "ig-buffer", platform: "Instagram", handle: "@estudio", provider: "buffer" },
-        { ...account, id: "tt-buffer", platform: "TikTok", handle: "@otra-cuenta", provider: "buffer" },
+        { ...account, id: "ig-norte", brand_id: "brand-1", platform: "Instagram", handle: "@estudio_norte", provider: "nex" },
+        { ...account, id: "ig-sur", brand_id: "brand-2", platform: "Instagram", handle: "@cafe_sur", provider: "nex" },
+        { ...account, id: "ig-sin-perfil", brand_id: null, platform: "Instagram", handle: "@sin_perfil", provider: "nex" },
+        { ...account, id: "ig-buffer", brand_id: "brand-1", platform: "Instagram", handle: "@buffer_ignorado", provider: "buffer" },
       ],
     });
     vi.mocked(listContentFn).mockResolvedValue([{
-      id: "video-id", brand_id: null, title: "Video aprobado", description: "Texto guardado", script: null, type: "video",
+      id: "video-id", brand_id: "brand-1", title: "Video aprobado", description: "Texto guardado", script: null, type: "video",
       state: "aprobada", channels: null, asset_key: "private-key", asset_name: "video.mp4",
       asset_content_type: "video/mp4", asset_size: 100, scheduled_at: null, publish_account_id: null, schedule_status: null, schedule_error: null,
       created_at: "2026-11-26T10:00:00Z", updated_at: "2026-11-26T10:00:00Z",
     }]);
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     const fetch = vi.fn()
-      .mockResolvedValueOnce(Response.json({ jobId: "buffer-job", status: "awaiting_user", detail: "Aprueba esta publicación en Buffer." }))
-      .mockResolvedValueOnce(Response.json({ jobId: "buffer-job", status: "published" }));
+      .mockResolvedValueOnce(Response.json({ jobId: "ig-job", status: "published" }));
     vi.stubGlobal("fetch", fetch);
     try {
       renderRoute("/biblioteca");
       fireEvent.click(await screen.findByRole("button", { name: "Abrir" }));
       const destination = await screen.findByRole("combobox", { name: "Cuenta de destino" });
-      expect(within(destination).getByRole("option", { name: "Instagram · @estudio · Conexión directa" })).toBeInTheDocument();
-      expect(within(destination).getByRole("option", { name: "Instagram · @estudio · Buffer" })).toBeInTheDocument();
-      expect(within(destination).getByRole("option", { name: "TikTok · @otra-cuenta · Buffer" })).toBeInTheDocument();
+      expect(within(destination).getByRole("option", { name: "Instagram · @estudio_norte · Conexión directa" })).toBeInTheDocument();
+      expect(within(destination).queryByRole("option", { name: /@cafe_sur/ })).not.toBeInTheDocument();
+      expect(within(destination).queryByRole("option", { name: /@sin_perfil/ })).not.toBeInTheDocument();
+      expect(within(destination).queryByRole("option", { name: /@buffer_ignorado/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Buffer/i })).not.toBeInTheDocument();
 
-      fireEvent.change(destination, { target: { value: "ig-buffer" } });
-      const send = screen.getByRole("button", { name: "Enviar a Buffer" });
+      const send = screen.getByRole("button", { name: "Publicar Reel" });
       fireEvent.click(send);
       expect(fetch).not.toHaveBeenCalled();
       fireEvent.click(send);
-      expect(await screen.findByText("Aprueba esta publicación en Buffer.")).toBeInTheDocument();
+      expect(await screen.findByText("Video publicado para @estudio_norte en Instagram.")).toBeInTheDocument();
       expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Video aprobado"));
-      expect(fetch).toHaveBeenNthCalledWith(1, "/api/social/buffer/publish", expect.objectContaining({
-        body: JSON.stringify({ action: "start", contentId: "video-id", accountId: "ig-buffer" }),
-      }));
-
-      fireEvent.click(screen.getByRole("button", { name: "Consultar estado" }));
-      expect(await screen.findByText("Video publicado para @estudio en Instagram.")).toBeInTheDocument();
-      expect(fetch).toHaveBeenNthCalledWith(2, "/api/social/buffer/publish", expect.objectContaining({
-        body: JSON.stringify({ action: "check", jobId: "buffer-job" }),
+      expect(fetch).toHaveBeenNthCalledWith(1, "/api/social/instagram/publish", expect.objectContaining({
+        body: JSON.stringify({ action: "start", contentId: "video-id", accountId: "ig-norte" }),
       }));
       expect(confirm).toHaveBeenCalledTimes(2);
       expect(screen.getByRole("button", { name: "Duplicar" })).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Versiones" })).toBeInTheDocument();
+
+      fireEvent.change(screen.getByRole("combobox", { name: "Perfil" }), { target: { value: "" } });
+      expect(screen.getByText("Asigna un perfil a la pieza y a la cuenta para aislar y publicar.")).toBeInTheDocument();
     } finally {
       confirm.mockRestore();
       vi.unstubAllGlobals();
@@ -250,7 +311,7 @@ describe("Nex views smoke", () => {
     ]);
     renderRoute("/");
     const select = await screen.findByRole("combobox", { name: "Marca activa" });
-    expect(within(select).getByRole("option", { name: "Todas las marcas" })).toBeInTheDocument();
+    expect(within(select).getByRole("option", { name: "Centro de control" })).toBeInTheDocument();
     expect(within(select).getByRole("option", { name: "Estudio Norte" })).toBeInTheDocument();
     expect(within(select).getByRole("option", { name: "Café Sur" })).toBeInTheDocument();
   });
