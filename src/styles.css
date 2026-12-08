@@ -1117,11 +1117,14 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
   position: relative;
   z-index: 1;
   width: 100%;
-  max-width: 560px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 32px;
+}
+
+.auth-showcase-copy {
+  max-width: 560px;
 }
 
 .auth-showcase-header {
@@ -1194,7 +1197,7 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
   place-items: center;
   border: 1px solid rgb(197 214 178 / 24%);
   border-radius: 9px;
-  background: rgb(38 57 43 / 65%);
+  background: rgb(185 208 164 / 10%);
   color: #c5d6b2;
 }
 
@@ -1208,7 +1211,7 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
   stroke-linejoin: round;
 }
 
-.auth-pillars strong {
+.auth-pillar-copy strong {
   display: block;
   margin-bottom: 3px;
   color: #f0eedf;
@@ -1216,7 +1219,7 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
   font-weight: 650;
 }
 
-.auth-pillars span {
+.auth-pillar-copy span {
   display: block;
   color: #a4b1a1;
   font-size: 11px;
@@ -1228,11 +1231,22 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  color: #8f9e8e;
-  font-size: 11px;
+  color: #b7c4b5;
+  font-size: 12px;
 }
 
-.auth-showcase-footer a:hover { color: #f0eedf; text-decoration: underline; text-underline-offset: 3px; }
+.auth-showcase-footer a {
+  color: #eef2e6;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: rgb(197 214 178 / 45%);
+  text-underline-offset: 4px;
+}
+
+.auth-showcase-footer a:hover {
+  color: #ffffff;
+  text-decoration-color: #ffffff;
+}
 
 .auth-panel {
   display: grid;
@@ -1260,6 +1274,20 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
   border: 1px solid var(--line);
   border-radius: 12px;
   background: rgb(255 255 255 / 3%);
+}
+
+.auth-recover-nav {
+  display: flex;
+  align-items: center;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.auth-back-button {
+  padding: 4px 0;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .auth-tab {

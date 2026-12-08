@@ -305,37 +305,38 @@ export function LoginPage() {
 
             <ul className="auth-pillars">
               <li>
-                <span className="auth-pillar-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
+                <div className="auth-pillar-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <rect x="3" y="4" width="8" height="7" rx="1.5" />
                     <rect x="13" y="4" width="8" height="7" rx="1.5" />
                     <rect x="3" y="13" width="18" height="7" rx="1.5" />
                   </svg>
-                </span>
-                <div>
+                </div>
+                <div className="auth-pillar-copy">
                   <strong>Perfiles aislados por marca</strong>
                   <span>Cada proyecto mantiene su biblioteca, programación y destinos sociales separados.</span>
                 </div>
               </li>
               <li>
-                <span className="auth-pillar-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
+                <div className="auth-pillar-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                     <rect x="4" y="11" width="16" height="9" rx="2" />
                     <path d="M8 11V7a4 4 0 0 1 8 0v4" />
                   </svg>
-                </span>
-                <div>
+                </div>
+                <div className="auth-pillar-copy">
                   <strong>Sesiones y OAuth 2.1 cifrados</strong>
                   <span>Credenciales protegidas con tokens rotativos, PKCE y códigos de respaldo personales.</span>
                 </div>
               </li>
               <li>
-                <span className="auth-pillar-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <path d="M5 12h14M13 6l6 6-6 6" />
+                <div className="auth-pillar-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12h14" />
+                    <path d="m13 6 6 6-6 6" />
                   </svg>
-                </span>
-                <div>
+                </div>
+                <div className="auth-pillar-copy">
                   <strong>Publicación directa en Instagram y TikTok</strong>
                   <span>Despliega piezas aprobadas sin intermediarios y monitorea métricas desde un solo lugar.</span>
                 </div>
@@ -390,37 +391,40 @@ export function LoginPage() {
             </div>
           ) : (
             <>
-              <div className="auth-tabs" role="tablist" aria-label="Modo de acceso">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === "login"}
-                  className={`auth-tab ${mode === "login" ? "is-active" : ""}`}
-                  onClick={() => switchMode("login")}
-                >
-                  Iniciar sesión
-                </button>
-                {registrationOpen && (
+              {mode === "recover" ? (
+                <div className="auth-recover-nav">
+                  <button
+                    type="button"
+                    className="quiet-button auth-back-button"
+                    onClick={() => switchMode("login")}
+                  >
+                    ← Volver a iniciar sesión
+                  </button>
+                </div>
+              ) : (
+                <div className="auth-tabs" role="tablist" aria-label="Modo de acceso">
                   <button
                     type="button"
                     role="tab"
-                    aria-selected={mode === "register"}
-                    className={`auth-tab ${mode === "register" ? "is-active" : ""}`}
-                    onClick={() => switchMode("register")}
+                    aria-selected={mode === "login"}
+                    className={`auth-tab ${mode === "login" ? "is-active" : ""}`}
+                    onClick={() => switchMode("login")}
                   >
-                    Crear cuenta
+                    Iniciar sesión
                   </button>
-                )}
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === "recover"}
-                  className={`auth-tab ${mode === "recover" ? "is-active" : ""}`}
-                  onClick={() => switchMode("recover")}
-                >
-                  Recuperar
-                </button>
-              </div>
+                  {registrationOpen && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={mode === "register"}
+                      className={`auth-tab ${mode === "register" ? "is-active" : ""}`}
+                      onClick={() => switchMode("register")}
+                    >
+                      Crear cuenta
+                    </button>
+                  )}
+                </div>
+              )}
 
               {mode === "login" && (
                 <form className="auth-form" onSubmit={(event) => void handleLoginSubmit(event)}>

@@ -86,15 +86,15 @@ describe("Nex views smoke", () => {
     const nav = screen.getByRole("navigation");
     expect(within(nav).queryByRole("link", { name: "Despliegues" })).not.toBeInTheDocument();
   });
-  it("shows login, registration, and password recovery tabs on /login without failing when WebGL is unavailable", async () => {
+  it("shows login and registration tabs on /login and opens password recovery via link without failing when WebGL is unavailable", async () => {
     vi.mocked(meFn).mockResolvedValue(null);
     renderRoute("/login");
     expect(await screen.findByRole("tab", { name: "Iniciar sesión" })).toBeInTheDocument();
     expect(await screen.findByRole("tab", { name: "Crear cuenta" })).toBeInTheDocument();
-    const recoverTab = screen.getByRole("tab", { name: "Recuperar" });
-    expect(recoverTab).toBeInTheDocument();
-    fireEvent.click(recoverTab);
+    expect(screen.queryByRole("tab", { name: "Recuperar" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "¿Olvidaste tu contraseña?" }));
     expect(await screen.findByRole("heading", { name: /Recuperar contraseña/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Volver a iniciar sesión/i })).toBeInTheDocument();
   });
   it("shows profile cards in control center mode and enters an isolated profile on click", async () => {
     vi.mocked(listBrandsFn).mockResolvedValue([
