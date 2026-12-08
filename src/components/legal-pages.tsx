@@ -82,8 +82,8 @@ export function PrivacyPolicyPage() {
             archivos de video o imagen almacenados de forma privada en Cloudflare D1 y Cloudflare R2.
           </li>
           <li>
-            <strong>Tokens de conexión OAuth:</strong> credenciales de acceso para Instagram, TikTok y Buffer
-            cifradas en reposo mediante <strong>AES-GCM</strong>.
+            <strong>Tokens de conexión OAuth:</strong> credenciales de acceso directo para Instagram y TikTok cifradas
+            en reposo mediante <strong>AES-GCM</strong>.
           </li>
           <li>
             <strong>Registros de publicación:</strong> historial de envíos, estados de procesamiento, identificadores
@@ -109,9 +109,9 @@ export function PrivacyPolicyPage() {
         <h2>3. No venta ni cesión a terceros</h2>
         <p>
           Nex no vende, alquila ni comparte tus datos personales, archivos o tokens con terceros ajenos a la prestación
-          del servicio. Los datos solo se transmiten a los proveedores externos que tú conectes expresamente (Instagram,
-          TikTok o Buffer) y a la infraestructura de alojamiento y almacenamiento en Cloudflare necesaria para ejecutar
-          la aplicación.
+          del servicio. Los datos solo se transmiten a los proveedores externos que tú conectes expresamente (Instagram o
+          TikTok) y a la infraestructura de alojamiento y almacenamiento en Cloudflare necesaria para ejecutar la
+          aplicación.
         </p>
       </section>
 
@@ -120,7 +120,7 @@ export function PrivacyPolicyPage() {
         <p>
           Puedes desconectar cualquier cuenta vinculada y revocar sus tokens en todo momento desde la sección{" "}
           <strong>Cuentas</strong> dentro de Nex, así como revocar permisos directamente desde la configuración de
-          seguridad de TikTok, Instagram o Buffer.
+          seguridad de TikTok o Instagram.
         </p>
         <p>
           Si deseas solicitar la eliminación completa de tu cuenta, piezas almacenadas o registros asociados, escribe a{" "}
@@ -151,18 +151,18 @@ export function TermsOfServicePage() {
         <h2>2. Responsabilidad sobre el contenido</h2>
         <p>
           Conservas la titularidad y responsabilidad íntegra sobre todos los textos, guiones, imágenes, audios y videos
-          que subas, almacenes o envíes a través de Nex hacia plataformas externas como TikTok, Instagram o Buffer. Al
-          utilizar el servicio declaras contar con los derechos, licencias y autorizaciones necesarias para su difusión.
+          que subas, almacenes o envíes a través de Nex hacia plataformas externas como TikTok o Instagram. Al utilizar el
+          servicio declaras contar con los derechos, licencias y autorizaciones necesarias para su difusión.
         </p>
       </section>
 
       <section className="legal-section">
         <h2>3. Cumplimiento de plataformas externas</h2>
         <p>
-          Al conectar cuentas de <strong>TikTok</strong>, <strong>Instagram</strong> o <strong>Buffer</strong>, te
-          comprometes a cumplir con los términos del servicio, políticas de privacidad y normas comunitarias de cada
-          plataforma. Nex actúa únicamente como herramienta técnica intermediaria bajo tu autorización expresa y no
-          garantiza la aprobación ni permanencia de publicaciones en redes externas.
+          Al conectar cuentas de <strong>TikTok</strong> o <strong>Instagram</strong>, te comprometes a cumplir con los
+          términos del servicio, políticas de privacidad y normas comunitarias de cada plataforma. Nex actúa únicamente
+          como herramienta técnica intermediaria bajo tu autorización expresa y no garantiza la aprobación ni
+          permanencia de publicaciones en redes externas.
         </p>
       </section>
 
@@ -171,8 +171,8 @@ export function TermsOfServicePage() {
         <p>
           Nex se ofrece según disponibilidad operativa. Aunque se aplican medidas razonables de seguridad y
           continuidad, el funcionamiento de las integraciones depende también de las APIs y límites técnicos de terceros
-          (Cloudflare, TikTok, Meta/Instagram y Buffer), por lo que el servicio puede experimentar mantenimientos o
-          interrupciones temporales sin responsabilidad por daños indirectos.
+          (Cloudflare, TikTok y Meta/Instagram), por lo que el servicio puede experimentar mantenimientos o interrupciones
+          temporales sin responsabilidad por daños indirectos.
         </p>
       </section>
 
