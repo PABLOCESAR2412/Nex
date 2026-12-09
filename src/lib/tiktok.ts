@@ -97,11 +97,15 @@ export function tikTokAuthorizationUrl(state: string, requestOrigin?: string) {
   return url;
 }
 
+function isRedirectResponse(response: Response) {
+  return response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400);
+}
+
 function oauthRequest(path: string, data: Record<string, string>) {
   const config = tikTokConfig();
   return fetch(apiOrigin + path, {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(requestTimeoutMs),
     headers: { "content-type": "application/x-www-form-urlencoded", "cache-control": "no-cache" },
     body: new URLSearchParams({ client_key: config.clientKey, client_secret: config.clientSecret, ...data }),
@@ -110,6 +114,9 @@ function oauthRequest(path: string, data: Record<string, string>) {
 
 async function requestToken(data: Record<string, string>) {
   const response = await oauthRequest("/v2/oauth/token/", data);
+  if (isRedirectResponse(response)) {
+    throw new TikTokApiError("invalid_response", response.status || 302);
+  }
   const payload = await response.json().catch(() => null) as { error?: string } | null;
   const parsed = tokenResponse.safeParse(payload);
   if (!response.ok || !parsed.success || payload?.error) {
@@ -133,11 +140,14 @@ export function refreshTikTokToken(refreshToken: string) {
 async function apiRequest<T>(path: string, accessToken: string, schema: z.ZodType<T>, input?: object): Promise<T> {
   const response = await fetch(apiOrigin + path, {
     method: input ? "POST" : "GET",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(requestTimeoutMs),
     headers: { authorization: `Bearer ${accessToken}`, ...(input ? { "content-type": "application/json; charset=UTF-8" } : {}) },
     body: input ? JSON.stringify(input) : undefined,
   });
+  if (isRedirectResponse(response)) {
+    throw new TikTokApiError("invalid_response", response.status || 302);
+  }
   const raw = await response.text();
   let payload: { data?: unknown; error?: { code?: string } } | null = null;
   try {

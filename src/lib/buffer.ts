@@ -59,13 +59,16 @@ async function requestBuffer(apiKey: string, query: string, variables: Record<st
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
       body: JSON.stringify({ query, variables }),
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw new BufferApiError("unavailable", false);
   }
 
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    throw new BufferApiError("unknown", false);
+  }
   if (response.status === 401 || response.status === 403) throw new BufferApiError("authorization", true);
   if (response.status === 429) throw new BufferApiError("rate_limit", true);
   if (!response.ok) throw new BufferApiError("unknown", false);

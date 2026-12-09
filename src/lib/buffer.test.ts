@@ -125,4 +125,10 @@ describe("Buffer video publishing", () => {
     expect(request).not.toHaveBeenCalled();
     await expect(getBufferPost(apiKey, post.id)).rejects.toMatchObject({ definitive: false, code: "unknown" });
   });
+
+  it("uses redirect manual and rejects 302 redirects", async () => {
+    const request = useFetch().mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: "https://evil.example" } }));
+    await expect(getBufferChannels(apiKey, organizationId)).rejects.toMatchObject({ definitive: false, code: "unknown" });
+    expect(request.mock.calls[0][1]?.redirect).toBe("manual");
+  });
 });

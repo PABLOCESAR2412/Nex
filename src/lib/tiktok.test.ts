@@ -74,6 +74,20 @@ describe("TikTok web connection", () => {
     await expect(getTikTokProfile(validToken.access_token)).resolves.toEqual({ open_id: "creator-two", display_name: "Otra cuenta" });
   });
 
+  it("uses redirect manual and rejects 302 redirects on OAuth and API calls", async () => {
+    configure();
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: "https://evil.example" } }))
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: "https://evil.example" } }));
+    vi.stubGlobal("fetch", fetch);
+
+    await expect(exchangeTikTokCode("auth-code")).rejects.toMatchObject({ code: "invalid_response", httpStatus: 302 });
+    expect(fetch.mock.calls[0][1]?.redirect).toBe("manual");
+
+    await expect(getTikTokProfile(validToken.access_token)).rejects.toMatchObject({ code: "invalid_response", httpStatus: 302 });
+    expect(fetch.mock.calls[1][1]?.redirect).toBe("manual");
+  });
+
   it("encrypts tokens with distinct IVs and authenticates ciphertext", async () => {
     configure();
     const [first, second] = await Promise.all([encryptTikTokToken("test-token"), encryptTikTokToken("test-token")]);

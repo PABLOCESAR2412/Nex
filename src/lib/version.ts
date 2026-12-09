@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.1.1";
+export const APP_VERSION = "0.1.2";
 
 export type ReleaseNote = {
   version: string;
@@ -17,6 +17,14 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.1.2",
+    date: "2026-12-08",
+    summary: "Corrección de compatibilidad en Cloudflare Workers para la conexión OAuth de TikTok.",
+    changes: [
+      "Reemplazado redirect: 'error' por redirect: 'manual' con rechazo explícito de redirecciones en llamadas a TikTok y Buffer.",
+    ],
+  },
   {
     version: "0.1.1",
     date: "2026-12-08",
