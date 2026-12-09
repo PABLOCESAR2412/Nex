@@ -452,15 +452,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.1.2 below the user profile and opens the changelog dialog on click", async () => {
+  it("shows app version v0.1.3 below the user profile and opens the changelog dialog on click", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.1.2" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.1.3" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.1.2");
+    expect(versionButton).toHaveTextContent("v0.1.3");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.1.2").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getAllByText("v0.1.3").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Asignación correcta de perfil al conectar o reconectar cuentas sociales.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.1.2")).toBeInTheDocument();
     expect(within(dialog).getByText("Corrección de compatibilidad en Cloudflare Workers para la conexión OAuth de TikTok.")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.1")).toBeInTheDocument();
     expect(within(dialog).getByText("Historial interactivo de versiones desde la barra lateral.")).toBeInTheDocument();

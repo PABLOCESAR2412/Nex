@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.1.2";
+export const APP_VERSION = "0.1.3";
 
 export type ReleaseNote = {
   version: string;
@@ -17,6 +17,14 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.1.3",
+    date: "2026-12-08",
+    summary: "Asignación correcta de perfil al conectar o reconectar cuentas sociales.",
+    changes: [
+      "Al conectar o reconectar Instagram o TikTok desde un perfil activo, la cuenta se asigna automáticamente a ese perfil.",
+    ],
+  },
   {
     version: "0.1.2",
     date: "2026-12-08",

@@ -91,7 +91,7 @@ export const completeTikTokAuthorization = createServerOnlyFn(async (userId: str
       ON CONFLICT (user_id, platform, external_account_id) WHERE external_account_id IS NOT NULL
       DO UPDATE SET handle = excluded.handle, status = 'conectada', token_ciphertext = excluded.token_ciphertext,
         token_iv = excluded.token_iv, token_expires_at = excluded.token_expires_at, connected_at = excluded.connected_at,
-        brand_id = COALESCE(social_accounts.brand_id, excluded.brand_id),
+        brand_id = COALESCE(excluded.brand_id, social_accounts.brand_id),
         last_error = NULL, last_checked_at = excluded.last_checked_at,
         tiktok_refresh_lock = NULL, updated_at = datetime('now')
       RETURNING id`)
