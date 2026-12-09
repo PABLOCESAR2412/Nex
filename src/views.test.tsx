@@ -442,4 +442,10 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
+  it("shows app version v0.1.0 below the user profile in the authenticated shell", async () => {
+    renderRoute("/");
+    const version = await screen.findByLabelText("Versión de Nex");
+    expect(version).toHaveTextContent("Nex");
+    expect(version).toHaveTextContent("v0.1.0");
+  });
 });

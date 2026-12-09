@@ -7,6 +7,12 @@ import { createHermesInstallLink } from "../lib/mcp-oauth-protocol";
 import { BrandProvider, useBrands } from "./brand-context";
 import { SessionShellSkeleton, SkeletonRows } from "./loading-skeletons";
 import { useStudioSession } from "./studio-session";
+import { APP_VERSION } from "../lib/version";
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
 
 type ViewKey = "inicio" | "calendario" | "biblioteca" | "cuentas" | "despliegues" | "ajustes";
 type Theme = "dark" | "light";
@@ -255,6 +261,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
   const [theme, setTheme] = useState<Theme>("dark");
   const [search, setSearch] = useState("");
   const [showMcp, setShowMcp] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -279,6 +286,34 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
     window.addEventListener("keydown", onShortcut);
     return () => window.removeEventListener("keydown", onShortcut);
   }, []);
+
+  useEffect(() => {
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => {
+      setInstallPrompt(null);
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+
+  async function handleInstallApp() {
+    if (!installPrompt) return;
+    const promptEvent = installPrompt;
+    setInstallPrompt(null);
+    try {
+      await promptEvent.prompt();
+      await promptEvent.userChoice;
+    } catch {
+      // Ignora si el navegador canceló o ya consumió el evento de instalación.
+    }
+  }
 
   function changeTheme() {
     const nextTheme = theme === "dark" ? "light" : "dark";
@@ -323,6 +358,16 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
           <span className="avatar">{(user.name?.trim()[0] ?? user.email[0] ?? "N").toUpperCase()}</span>
           <span className="user-profile-copy"><strong>{user.name || user.email.split("@")[0]}</strong><small><i />Sesión activa · {user.email}</small></span>
           <button className="profile-logout" type="button" onClick={() => void handleLogout()} title="Cerrar sesión" aria-label="Cerrar sesión"><Icon><path d="M10 17l5-5-5-5M15 12H3M21 19V5a2 2 0 0 0-2-2h-5" /></Icon></button>
+        </div>
+        {installPrompt && (
+          <button className="install-app-button" type="button" onClick={() => void handleInstallApp()}>
+            <Icon><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" /></Icon>
+            <span>Instalar Nex</span>
+          </button>
+        )}
+        <div className="sidebar-version" aria-label="Versión de Nex">
+          <span>Nex</span>
+          <span>v{APP_VERSION}</span>
         </div>
       </div>
     </aside>

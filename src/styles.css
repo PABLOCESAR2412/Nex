@@ -1736,3 +1736,64 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
     grid-template-columns: 1fr;
   }
 }
+
+/* PWA install & version */
+.install-app-button {
+  width: 100%;
+  min-height: 32px;
+  margin-top: 10px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: rgb(169 192 148 / 8%);
+  color: var(--sage-300);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease, color .16s ease;
+}
+
+.install-app-button:hover {
+  border-color: var(--sage-400);
+  background: rgb(169 192 148 / 15%);
+  color: var(--ivory);
+}
+
+.install-app-button .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.sidebar-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 6px 4px 0;
+  border-top: 1px solid var(--line);
+  color: var(--quiet);
+  font-size: 10px;
+  letter-spacing: .04em;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-theme="light"] .install-app-button {
+  background: #edf5ed;
+  border-color: rgb(40 94 56 / 22%);
+  color: var(--sage-300);
+}
+
+:root[data-theme="light"] .install-app-button:hover {
+  background: #e0eee0;
+  border-color: var(--sage-400);
+  color: var(--ivory);
+}
+
+:root[data-theme="light"] .sidebar-version {
+  color: var(--quiet);
+}

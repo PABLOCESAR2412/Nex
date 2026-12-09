@@ -27,6 +27,13 @@ function RootError({ error }: ErrorComponentProps) {
 function RootDocument() {
   useEffect(() => {
     document.documentElement.dataset.theme = window.localStorage.getItem("nex-theme") === "light" ? "light" : "dark";
+    try {
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+      }
+    } catch {
+      // Ignora navegadores o entornos de prueba sin Service Worker disponible.
+    }
   }, []);
   return (
     <html lang="es">
@@ -49,13 +56,19 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "theme-color", content: "#101a14" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "Nex" },
       {
         name: "description",
         content: "Nex, el espacio para organizar piezas, videos y publicaciones.",
       },
       { title: "Nex — Tu estudio de contenido" },
     ],
-    links: [{ rel: "icon", href: "/assets/nex-mark.svg", type: "image/svg+xml" }],
+    links: [
+      { rel: "icon", href: "/assets/nex-mark.svg", type: "image/svg+xml" },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "apple-touch-icon", href: "/assets/apple-touch-icon.png" },
+    ],
   }),
   component: RootDocument,
   notFoundComponent: NotFound,
