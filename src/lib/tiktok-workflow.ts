@@ -66,14 +66,26 @@ export const completeTikTokAuthorization = createServerOnlyFn(async (userId: str
     catch { brandId = null; }
   }
 
-  const tokens = await exchangeTikTokCode(code, origin);
-  const profile = await getTikTokProfile(tokens.access_token);
-  if (profile.open_id !== tokens.open_id) throw new Error("La cuenta devuelta por TikTok no coincide.");
+  const runStep = async <T>(step: "token" | "profile" | "encrypt" | "db", fn: () => Promise<T>): Promise<T> => {
+    try {
+      return await fn();
+    } catch (err) {
+      if (err instanceof TikTokApiError) throw err;
+      throw new Error(`[${step}] ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const tokens = await runStep("token", () => exchangeTikTokCode(code, origin));
+  const profile = await runStep("profile", async () => {
+    const value = await getTikTokProfile(tokens.access_token);
+    if (value.open_id !== tokens.open_id) throw new Error("La cuenta devuelta por TikTok no coincide.");
+    return value;
+  });
   const handle = profile.display_name;
   const newAccountId = newId();
   const now = after(0);
-  const { ciphertext, iv, expiresAt } = await protectTokens(tokens);
-  const account = await db.prepare(`INSERT INTO social_accounts
+  const { ciphertext, iv, expiresAt } = await runStep("encrypt", () => protectTokens(tokens));
+  const account = await runStep("db", () => db.prepare(`INSERT INTO social_accounts
       (id, user_id, platform, handle, status, external_account_id, token_ciphertext, token_iv, token_expires_at, connected_at, brand_id, last_checked_at, last_error)
       VALUES (?, ?, 'TikTok', ?, 'conectada', ?, ?, ?, ?, ?, ?, ?, NULL)
       ON CONFLICT (user_id, platform, external_account_id) WHERE external_account_id IS NOT NULL
@@ -83,7 +95,7 @@ export const completeTikTokAuthorization = createServerOnlyFn(async (userId: str
         last_error = NULL, last_checked_at = excluded.last_checked_at,
         tiktok_refresh_lock = NULL, updated_at = datetime('now')
       RETURNING id`)
-    .bind(newAccountId, userId, handle, profile.open_id, ciphertext, iv, expiresAt, now, brandId, now).first<{ id: string }>();
+    .bind(newAccountId, userId, handle, profile.open_id, ciphertext, iv, expiresAt, now, brandId, now).first<{ id: string }>());
   return account?.id === newAccountId ? "connected" : "reconnected";
 });
 

@@ -147,17 +147,21 @@ function AccountsContent() {
       const status = url.searchParams.get(provider) ?? "";
       const rawReason = provider === "tiktok" ? url.searchParams.get("reason")?.trim() ?? "" : "";
       const reason = /^[a-z0-9_-]{1,64}$/i.test(rawReason) ? rawReason : "";
+      const detail = provider === "tiktok" ? url.searchParams.get("detail")?.trim() ?? "" : "";
       const reasonKey = reason.toLowerCase();
       const message = provider === "tiktok" && status === "error" && reason
         ? (Object.hasOwn(tikTokReasonMessages, reasonKey)
           ? tikTokReasonMessages[reasonKey]
-          : `No se pudo conectar TikTok (${reason}). Comprueba la configuración en TikTok for Developers.`)
+          : detail
+            ? `No se pudo conectar TikTok (${reason}): ${detail}`
+            : `No se pudo conectar TikTok (${reason}). Comprueba la configuración en TikTok for Developers.`)
         : Object.hasOwn(messages, status)
           ? messages[status]
           : `No se pudo conectar ${platform}. Comprueba la autorización del perfil y vuelve a intentarlo.`;
       setNotice(message);
       url.searchParams.delete(provider);
       url.searchParams.delete("reason");
+      url.searchParams.delete("detail");
       window.history.replaceState(window.history.state, "", url);
     }
     return () => { cancelled = true; };

@@ -179,6 +179,16 @@ describe("Nex views smoke", () => {
       window.history.replaceState(window.history.state, "", "/");
     }
   });
+  it("shows TikTok error detail for unmapped reasons on /cuentas and cleans query params", async () => {
+    window.history.replaceState(window.history.state, "", "/cuentas?tiktok=error&reason=Error&detail=db%20D1_ERROR");
+    try {
+      renderRoute("/cuentas");
+      expect(await screen.findByText("No se pudo conectar TikTok (Error): db D1_ERROR")).toBeInTheDocument();
+      expect(window.location.search).toBe("");
+    } finally {
+      window.history.replaceState(window.history.state, "", "/");
+    }
+  });
   it("keeps both providers and each account independently connectable", async () => {
     const summary = { brand_id: null, provider: "nex" as const, status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null };
     vi.mocked(listSocialAccountsFn).mockResolvedValue({

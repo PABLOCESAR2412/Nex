@@ -9,10 +9,11 @@ const safeApiCode = /^[a-z][a-z0-9_]*$/;
 export const Route = createFileRoute("/api/social/tiktok/callback")({
   server: { handlers: { GET: async ({ request }) => {
     const url = new URL(request.url);
-    const done = (status: string, reason?: string) => {
+    const done = (status: string, reason?: string, detail?: string) => {
       const target = new URL("/cuentas", url);
       target.searchParams.set("tiktok", status);
       if (reason) target.searchParams.set("reason", reason);
+      if (detail) target.searchParams.set("detail", detail);
       return Response.redirect(target, 302);
     };
     const session = await getCurrentSession();
@@ -40,10 +41,15 @@ export const Route = createFileRoute("/api/social/tiktok/callback")({
         httpStatus: error instanceof TikTokApiError ? error.httpStatus : undefined,
         message: error instanceof Error ? error.message.slice(0, 160) : "unknown",
       }));
-      if (error instanceof TikTokApiError && safeApiCode.test(error.code)) {
-        return done("error", error.code);
-      }
-      return done("error");
+      const reason = error instanceof TikTokApiError && safeApiCode.test(error.code)
+        ? error.code
+        : error instanceof Error && /^[a-z0-9_]{1,40}$/i.test(error.name)
+          ? error.name
+          : "unexpected_error";
+      const detail = error instanceof Error
+        ? error.message.replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ .,:_()/-]/g, " ").trim().slice(0, 140)
+        : "";
+      return done("error", reason, detail);
     }
   } } },
 });
