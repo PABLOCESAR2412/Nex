@@ -137,10 +137,27 @@ function AccountsContent() {
         token_error: "Instagram no completó la autorización. Comprueba los permisos y vuelve a conectar la cuenta.",
         profile_error: "Instagram no devolvió un perfil profesional. Comprueba la cuenta elegida.",
       };
+      const tikTokReasonMessages: Record<string, string> = {
+        redirect_uri_mismatch: "La Redirect URI configurada en TikTok no coincide exactamente con https://nex.pctg.workers.dev/api/social/tiktok/callback (revisa que no tenga / al final).",
+        invalid_request: "La Redirect URI configurada en TikTok no coincide exactamente con https://nex.pctg.workers.dev/api/social/tiktok/callback (revisa que no tenga / al final).",
+        invalid_client: "El Client Key o Client Secret de TikTok no es válido o aún no se aplicaron los cambios del Sandbox.",
+        scope_not_authorized: "Faltó autorizar alguno de los permisos (user.info.basic o video.upload) en TikTok.",
+        invalid_grant: "El código de autorización de TikTok venció o no coincide con la Redirect URI.",
+      };
       const status = url.searchParams.get(provider) ?? "";
-      const message = Object.hasOwn(messages, status) ? messages[status] : `No se pudo conectar ${platform}. Comprueba la autorización del perfil y vuelve a intentarlo.`;
+      const rawReason = provider === "tiktok" ? url.searchParams.get("reason")?.trim() ?? "" : "";
+      const reason = /^[a-z0-9_-]{1,64}$/i.test(rawReason) ? rawReason : "";
+      const reasonKey = reason.toLowerCase();
+      const message = provider === "tiktok" && status === "error" && reason
+        ? (Object.hasOwn(tikTokReasonMessages, reasonKey)
+          ? tikTokReasonMessages[reasonKey]
+          : `No se pudo conectar TikTok (${reason}). Comprueba la configuración en TikTok for Developers.`)
+        : Object.hasOwn(messages, status)
+          ? messages[status]
+          : `No se pudo conectar ${platform}. Comprueba la autorización del perfil y vuelve a intentarlo.`;
       setNotice(message);
       url.searchParams.delete(provider);
+      url.searchParams.delete("reason");
       window.history.replaceState(window.history.state, "", url);
     }
     return () => { cancelled = true; };

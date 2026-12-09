@@ -1,20 +1,48 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCurrentSession } from "../lib/auth";
+import { TikTokApiError } from "../lib/tiktok";
 import { completeTikTokAuthorization } from "../lib/tiktok-workflow";
+
+const safeOAuthError = /^[a-z0-9_]{1,64}$/i;
+const safeApiCode = /^[a-z][a-z0-9_]*$/;
 
 export const Route = createFileRoute("/api/social/tiktok/callback")({
   server: { handlers: { GET: async ({ request }) => {
     const url = new URL(request.url);
-    const done = (status: string) => Response.redirect(new URL(`/cuentas?tiktok=${status}`, url), 302);
+    const done = (status: string, reason?: string) => {
+      const target = new URL("/cuentas", url);
+      target.searchParams.set("tiktok", status);
+      if (reason) target.searchParams.set("reason", reason);
+      return Response.redirect(target, 302);
+    };
     const session = await getCurrentSession();
     if (!session || session.passwordChangeRequired) return done("expired");
+    if (url.searchParams.has("error")) {
+      const oauthError = url.searchParams.get("error") ?? "";
+      if (oauthError === "access_denied") return done("denied");
+      const errCode = safeOAuthError.test(oauthError) ? oauthError : undefined;
+      console.error(JSON.stringify({
+        event: "tiktok_callback_error",
+        code: errCode ?? "unknown_oauth_error",
+        message: errCode ? `TikTok OAuth error: ${errCode}` : "TikTok OAuth error",
+      }));
+      return done("error", errCode);
+    }
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state");
-    if (url.searchParams.get("error") === "access_denied") return done("denied");
     if (!code || !state || code.length > 1024 || state.length > 128) return done("invalid");
     try {
       return done(await completeTikTokAuthorization(session.userId, url.origin, code, state));
-    } catch {
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "tiktok_callback_error",
+        code: error instanceof TikTokApiError ? error.code : undefined,
+        httpStatus: error instanceof TikTokApiError ? error.httpStatus : undefined,
+        message: error instanceof Error ? error.message.slice(0, 160) : "unknown",
+      }));
+      if (error instanceof TikTokApiError && safeApiCode.test(error.code)) {
+        return done("error", error.code);
+      }
       return done("error");
     }
   } } },

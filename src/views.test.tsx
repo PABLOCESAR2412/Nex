@@ -162,6 +162,23 @@ describe("Nex views smoke", () => {
     renderRoute("/cuentas");
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Cuentas" })).toBeInTheDocument());
   });
+  it.each([
+    ["redirect_uri_mismatch", "La Redirect URI configurada en TikTok no coincide exactamente con https://nex.pctg.workers.dev/api/social/tiktok/callback (revisa que no tenga / al final)."],
+    ["invalid_request", "La Redirect URI configurada en TikTok no coincide exactamente con https://nex.pctg.workers.dev/api/social/tiktok/callback (revisa que no tenga / al final)."],
+    ["invalid_client", "El Client Key o Client Secret de TikTok no es válido o aún no se aplicaron los cambios del Sandbox."],
+    ["scope_not_authorized", "Faltó autorizar alguno de los permisos (user.info.basic o video.upload) en TikTok."],
+    ["invalid_grant", "El código de autorización de TikTok venció o no coincide con la Redirect URI."],
+    ["other_code", "No se pudo conectar TikTok (other_code). Comprueba la configuración en TikTok for Developers."],
+  ])("shows mapped TikTok error reason (%s) on /cuentas and cleans query params", async (reason, expected) => {
+    window.history.replaceState(window.history.state, "", `/cuentas?tiktok=error&reason=${reason}`);
+    try {
+      renderRoute("/cuentas");
+      expect(await screen.findByText(expected)).toBeInTheDocument();
+      expect(window.location.search).toBe("");
+    } finally {
+      window.history.replaceState(window.history.state, "", "/");
+    }
+  });
   it("keeps both providers and each account independently connectable", async () => {
     const summary = { brand_id: null, provider: "nex" as const, status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null };
     vi.mocked(listSocialAccountsFn).mockResolvedValue({
