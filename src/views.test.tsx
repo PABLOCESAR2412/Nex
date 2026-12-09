@@ -442,10 +442,22 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.1.0 below the user profile in the authenticated shell", async () => {
+  it("shows app version v0.1.1 below the user profile and opens the changelog dialog on click", async () => {
     renderRoute("/");
-    const version = await screen.findByLabelText("Versión de Nex");
-    expect(version).toHaveTextContent("Nex");
-    expect(version).toHaveTextContent("v0.1.0");
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.1.1" });
+    expect(versionButton).toHaveTextContent("Nex");
+    expect(versionButton).toHaveTextContent("v0.1.1");
+
+    fireEvent.click(versionButton);
+    const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
+    expect(within(dialog).getAllByText("v0.1.1").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Historial interactivo de versiones desde la barra lateral.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Al hacer clic en la versión debajo del usuario se abre el resumen y detalle de cada actualización.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
+    expect(within(dialog).getByText("Base corporativa con perfiles aislados, login 3D, PWA instalable y conexión oficial.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Aplicación instalable como PWA y barra de versión debajo del usuario.")).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Cerrar" })[0]);
+    expect(screen.queryByRole("dialog", { name: "Novedades de Nex" })).not.toBeInTheDocument();
   });
 });

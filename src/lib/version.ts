@@ -7,4 +7,34 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.1.1";
+
+export type ReleaseNote = {
+  version: string;
+  date: string;
+  summary: string;
+  changes: string[];
+};
+
+export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.1.1",
+    date: "2026-12-08",
+    summary: "Historial interactivo de versiones desde la barra lateral.",
+    changes: [
+      "Al hacer clic en la versión debajo del usuario se abre el resumen y detalle de cada actualización.",
+      "Registro estructurado de cambios por versión en Nex.",
+    ],
+  },
+  {
+    version: "0.1.0",
+    date: "2026-12-08",
+    summary: "Base corporativa con perfiles aislados, login 3D, PWA instalable y conexión oficial.",
+    changes: [
+      "Login corporativo con escena 3D en Three.js, creación de cuenta multiusuario y recuperación de contraseña.",
+      "Centro de control y perfiles de estudio aislados para Biblioteca, Calendario y Cuentas.",
+      "Conexión oficial directa con Instagram y TikTok (sin Buffer), verificación de salud y renovación de tokens.",
+      "Aplicación instalable como PWA y barra de versión debajo del usuario.",
+    ],
+  },
+];

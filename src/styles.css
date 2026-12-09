@@ -1769,17 +1769,127 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
 }
 
 .sidebar-version {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-top: 10px;
-  padding: 6px 4px 0;
+  padding: 7px 6px 2px;
+  border: 0;
   border-top: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
   color: var(--quiet);
   font-size: 10px;
   letter-spacing: .04em;
   font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color .16s ease, background .16s ease;
+}
+
+.sidebar-version:hover {
+  color: var(--ivory);
+  background: rgb(255 255 255 / 3%);
+}
+
+.sidebar-version:focus-visible {
+  outline: 2px solid var(--sage-400);
+  outline-offset: 2px;
+}
+
+.sidebar-version-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sidebar-version-meta .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.changelog-dialog {
+  display: grid;
+  gap: 4px;
+}
+
+.changelog-list {
+  display: grid;
+  gap: 12px;
+}
+
+.changelog-entry {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 2%);
+  padding: 13px 15px;
+}
+
+.changelog-entry-summary {
+  display: grid;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.changelog-entry-summary::-webkit-details-marker {
+  display: none;
+}
+
+.changelog-entry-summary:focus-visible {
+  outline: 2px solid var(--sage-400);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.changelog-entry-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.changelog-entry-title strong {
+  color: var(--ivory);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.changelog-entry-title time {
+  margin-left: auto;
+  color: var(--quiet);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.changelog-entry-badge {
+  padding: 2px 7px;
+  border: 1px solid rgb(169 192 148 / 32%);
+  border-radius: 999px;
+  background: rgb(169 192 148 / 12%);
+  color: var(--sage-300);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.changelog-entry-summary p {
+  margin: 0;
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.changelog-entry-changes {
+  margin: 10px 0 0;
+  padding: 10px 0 0 18px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 :root[data-theme="light"] .install-app-button {
@@ -1796,4 +1906,19 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
 
 :root[data-theme="light"] .sidebar-version {
   color: var(--quiet);
+}
+
+:root[data-theme="light"] .sidebar-version:hover {
+  color: var(--ivory);
+  background: var(--pine-800);
+}
+
+:root[data-theme="light"] .changelog-entry {
+  background: #f7faf6;
+}
+
+:root[data-theme="light"] .changelog-entry-badge {
+  background: #e5efe4;
+  border-color: rgb(40 94 56 / 24%);
+  color: var(--sage-300);
 }

@@ -1,4 +1,4 @@
-import { Fragment, type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { logoutFn } from "../lib/auth";
 import { listMcpTokensFn, revokeMcpTokenFn, type McpTokenSummary } from "../lib/mcp";
@@ -7,11 +7,39 @@ import { createHermesInstallLink } from "../lib/mcp-oauth-protocol";
 import { BrandProvider, useBrands } from "./brand-context";
 import { SessionShellSkeleton, SkeletonRows } from "./loading-skeletons";
 import { useStudioSession } from "./studio-session";
-import { APP_VERSION } from "../lib/version";
+import { APP_VERSION, RELEASE_NOTES } from "../lib/version";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+}
+
+function useDialogFocusTrap(dialogRef: RefObject<HTMLElement | null>, onClose: () => void) {
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])") ?? []);
+    focusable()[0]?.focus();
+    function keepFocus(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusable();
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+    document.addEventListener("keydown", keepFocus);
+    return () => document.removeEventListener("keydown", keepFocus);
+  }, [dialogRef, onClose]);
 }
 
 type ViewKey = "inicio" | "calendario" | "biblioteca" | "cuentas" | "despliegues" | "ajustes";
@@ -96,31 +124,7 @@ function McpConnectionDialog({ onClose }: { onClose: () => void }) {
     }
   }, []);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])") ?? []);
-    focusable()[0]?.focus();
-    function keepFocus(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const items = focusable();
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-    document.addEventListener("keydown", keepFocus);
-    return () => document.removeEventListener("keydown", keepFocus);
-  }, [onClose]);
+  useDialogFocusTrap(dialogRef, onClose);
 
   async function revoke(token: McpTokenSummary) {
     if (!window.confirm(`¿Revocar la conexión “${token.label}”? Dejará de tener acceso a Nex.`)) return;
@@ -237,6 +241,52 @@ function McpConnectionDialog({ onClose }: { onClose: () => void }) {
   </div>;
 }
 
+function VersionChangelogDialog({ onClose }: { onClose: () => void }) {
+  const dialogRef = useRef<HTMLElement>(null);
+  const currentRelease = RELEASE_NOTES.find((entry) => entry.version === APP_VERSION) ?? RELEASE_NOTES[0];
+
+  useDialogFocusTrap(dialogRef, onClose);
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section ref={dialogRef} className="mcp-dialog changelog-dialog" role="dialog" aria-modal="true" aria-labelledby="changelog-dialog-title">
+        <div className="mcp-dialog-heading">
+          <div>
+            <h2 id="changelog-dialog-title">Novedades de Nex</h2>
+            <p>Versión actual <strong>v{APP_VERSION}</strong>{currentRelease ? ` · ${currentRelease.summary}` : ""}</p>
+          </div>
+          <button className="icon-button" type="button" onClick={onClose} aria-label="Cerrar"><Icon><path d="m6 6 12 12M18 6 6 18" /></Icon></button>
+        </div>
+
+        <div className="changelog-list">
+          {RELEASE_NOTES.map((release) => {
+            const isCurrent = release.version === APP_VERSION;
+            return (
+              <details key={release.version} className="changelog-entry" open>
+                <summary className="changelog-entry-summary">
+                  <div className="changelog-entry-title">
+                    <strong>v{release.version}</strong>
+                    {isCurrent && <span className="changelog-entry-badge">Actual</span>}
+                    <time dateTime={release.date}>{release.date}</time>
+                  </div>
+                  <p>{release.summary}</p>
+                </summary>
+                <ul className="changelog-entry-changes">
+                  {release.changes.map((change) => (
+                    <li key={change}>{change}</li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
+        </div>
+
+        <button className="quiet-button mcp-close" type="button" onClick={onClose}>Cerrar</button>
+      </section>
+    </div>
+  );
+}
+
 function BrandBreadcrumbSelect() {
   const { brands, activeBrandId, setActiveBrandId } = useBrands();
   if (brands.length === 0) return <span>Centro de control</span>;
@@ -261,6 +311,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
   const [theme, setTheme] = useState<Theme>("dark");
   const [search, setSearch] = useState("");
   const [showMcp, setShowMcp] = useState(false);
+  const [showChangelog, setShowChangelog] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -365,10 +416,19 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
             <span>Instalar Nex</span>
           </button>
         )}
-        <div className="sidebar-version" aria-label="Versión de Nex">
+        <button
+          type="button"
+          className="sidebar-version"
+          onClick={() => setShowChangelog(true)}
+          aria-label={`Ver detalles de la versión v${APP_VERSION}`}
+        >
           <span>Nex</span>
-          <span>v{APP_VERSION}</span>
-        </div>
+          <span className="sidebar-version-meta">
+            <span>Novedades</span>
+            <span>v{APP_VERSION}</span>
+            <Icon><path d="m9 18 6-6-6-6" /></Icon>
+          </span>
+        </button>
       </div>
     </aside>
 
@@ -390,6 +450,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
       <div className="content-wrap">{children}</div>
     </main>
     {showMcp && <McpConnectionDialog onClose={() => setShowMcp(false)} />}
+    {showChangelog && <VersionChangelogDialog onClose={() => setShowChangelog(false)} />}
   </div></BrandProvider>;
 }
 
