@@ -462,17 +462,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.4.3 below the user profile and opens the changelog dialog on click", async () => {
+  it("shows app version v0.5.3 below the user profile and opens the changelog dialog on click", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.4.3" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.5.3" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.4.3");
+    expect(versionButton).toHaveTextContent("v0.5.3");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.4.3").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Alineación visual con Stitch, iconos reales de Instagram y TikTok, y corrección de sesiones al reconectar.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.3.3")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.5.3").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Diseño fiel a Stitch en Inicio, barra lateral y Cuentas, y reconexión directa de Instagram.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.4.3")).toBeInTheDocument();
     expect(within(dialog).getByText("Selector de perfiles en barra lateral, mejoras de tema claro/oscuro, UX de Cuentas y modal de Biblioteca.")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.2.3")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.3")).toBeInTheDocument();
@@ -563,7 +563,9 @@ describe("Nex views smoke", () => {
 
     expect(instagram.queryByRole("link", { name: "Añadir cuenta de Instagram" })).not.toBeInTheDocument();
     expect(instagram.getByRole("alert")).toHaveTextContent("Token de validación inválido");
-    expect(instagram.getByRole("link", { name: "Volver a conectar @norte_ig en Instagram" })).toBeInTheDocument();
+    const reconnectLink = instagram.getByRole("link", { name: "Volver a conectar @norte_ig en Instagram" });
+    expect(reconnectLink).toBeInTheDocument();
+    expect(reconnectLink).toHaveAttribute("href", "/api/social/instagram/connect?brand=brand-1&reconnect=1");
     expect(tiktok.getByRole("link", { name: "Conectar TikTok" })).toHaveAttribute("href", "/api/social/tiktok/connect?brand=brand-1");
   });
   it("switches theme between dark and light in settings and syncs dataset.theme", async () => {

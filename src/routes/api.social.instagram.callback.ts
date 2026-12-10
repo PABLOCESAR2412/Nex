@@ -27,7 +27,10 @@ export const Route = createFileRoute("/api/social/instagram/callback")({
 
         try {
           const session = await getCurrentSession();
-          if (!session || session.passwordChangeRequired) return resultRedirect("expired", requestOrigin);
+          if (!session || session.passwordChangeRequired) {
+            console.error(JSON.stringify({ event: "instagram_callback_no_session" }));
+            return resultRedirect("expired", requestOrigin);
+          }
           const db = getDb();
           const stateRow = await db
             .prepare("DELETE FROM instagram_oauth_states WHERE state_hash = ? AND user_id = ? AND expires_at > ? RETURNING user_id, brand_id")
@@ -103,7 +106,11 @@ export const Route = createFileRoute("/api/social/instagram/callback")({
             .run<{ id: string }>();
           const returnedId = saveResult?.results?.[0]?.id;
           return resultRedirect(returnedId && returnedId !== accountId ? "reconnected" : "connected", requestOrigin);
-        } catch {
+        } catch (error) {
+          console.error(JSON.stringify({
+            event: "instagram_callback_error",
+            message: error instanceof Error ? error.message.slice(0, 160) : "unknown",
+          }));
           return resultRedirect("error", requestOrigin);
         }
       },

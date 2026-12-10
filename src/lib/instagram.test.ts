@@ -134,4 +134,11 @@ describe("Conexiones de Instagram", () => {
       isTransient: false,
     } satisfies Partial<InstagramApiError>);
   });
+
+  it("omite force_reauth cuando se solicita reconnect=1", async () => {
+    const response = await connect({ request: new Request("https://nex.example/api/social/instagram/connect?reconnect=1") });
+    const location = new URL(response.headers.get("location")!);
+    expect(location.origin + location.pathname).toBe("https://www.instagram.com/oauth/authorize");
+    expect(location.searchParams.has("force_reauth")).toBe(false);
+  });
 });

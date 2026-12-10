@@ -197,6 +197,15 @@ function AccountsContent() {
     return activeBrandId ? `${base}?brand=${encodeURIComponent(activeBrandId)}` : base;
   }
 
+  function reconnectHrefFor(provider: string, account: SocialAccountSummary) {
+    const base = `/api/social/${provider}/connect`;
+    const params = new URLSearchParams();
+    const targetBrandId = account.brand_id ?? activeBrandId;
+    if (targetBrandId) params.set("brand", targetBrandId);
+    params.set("reconnect", "1");
+    return `${base}?${params.toString()}`;
+  }
+
   async function disconnectAccount(account: SocialAccountSummary, label: string) {
     const provider = account.platform.toLowerCase();
     const question = `¿Desconectar ${label} de ${account.platform}?`;
@@ -400,6 +409,7 @@ function AccountsContent() {
             const expired = instagram && !!account.token_expires_at && Date.parse(account.token_expires_at) <= Date.now();
             const showReconnectInRow = connections.configured[platform] && (!connected || expired)
               && !(account.status === "requiere_atencion" || expired || Boolean(account.last_error));
+            const reconnectUrl = reconnectHrefFor(provider, account);
             return <SocialAccountRow
               key={account.id}
               account={account}
@@ -408,12 +418,12 @@ function AccountsContent() {
               brands={brands}
               busy={busy}
               verifying={verifyingId === account.id}
-              reconnectHref={connections.configured[platform] ? endpoint : undefined}
+              reconnectHref={connections.configured[platform] ? reconnectUrl : undefined}
               onBrandChange={(brandId) => void assignBrand(account, label, brandId)}
               onVerify={() => void verifyAccount(account, label)}
               actions={(connected || showReconnectInRow) && <>
                 {showReconnectInRow && (
-                  <a href={endpoint} className="quiet-button" aria-label={`Volver a conectar ${label} en ${platform}`}>Volver a conectar</a>
+                  <a href={reconnectUrl} className="quiet-button" aria-label={`Volver a conectar ${label} en ${platform}`}>Volver a conectar</a>
                 )}
                 {connected && (
                   <button className="quiet-button account-danger-button" type="button" disabled={busy} onClick={() => void disconnectAccount(account, label)}>

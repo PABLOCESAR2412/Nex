@@ -131,6 +131,8 @@ export const Route = createRootRoute({
       { title: "Nex — Tu estudio de contenido" },
     ],
     links: [
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       { rel: "icon", href: "/assets/nex-mark.svg", type: "image/svg+xml" },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/assets/apple-touch-icon.png" },

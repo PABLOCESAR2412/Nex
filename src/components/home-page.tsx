@@ -123,11 +123,12 @@ function HomeContent() {
   });
   const dateLine = today.toLocaleDateString("es-EC", { weekday: "long", day: "numeric", month: "long" }).toUpperCase();
 
-  return <>
+  return <div className="home-content">
+    <div className="home-ambient-glow" aria-hidden="true" />
     {activeBrandId === null ? (
       <section className="welcome-row" aria-labelledby="page-title">
         <div>
-          <p className="date-line">{dateLine}</p>
+          <p className="date-line home-eyebrow"><i aria-hidden="true" />{dateLine}</p>
           <h1 id="page-title">Centro de control</h1>
           <p className="welcome-subtitle">Administra tus perfiles aislados desde tu cuenta. Cada perfil tiene su propia biblioteca, calendario y redes.</p>
         </div>
@@ -136,7 +137,7 @@ function HomeContent() {
     ) : (
       <section className="welcome-row" aria-labelledby="page-title">
         <div>
-          <p className="date-line">{dateLine}</p>
+          <p className="date-line home-eyebrow"><i aria-hidden="true" />{dateLine}</p>
           <h1 id="page-title">{activeBrand?.name ?? "Perfil aislado"}</h1>
           <p className="welcome-subtitle">{activeBrand?.description || "Espacio aislado: biblioteca, calendario y redes de este perfil."}</p>
         </div>
@@ -251,8 +252,9 @@ function HomeContent() {
       </Link>
     </section>
 
-    <div className="work-grid">
-      <section className="production-section" aria-labelledby="production-title">
+    <div className="home-editorial-grid">
+      <div className="work-grid home-primary-column">
+        <section className="production-section" aria-labelledby="production-title">
         <div className="section-heading">
           <div><h2 id="production-title">Producción en curso</h2><p>{featured ? stateLabels[featured.state as ContentState] ?? featured.state : "Tus piezas aparecerán aquí."}</p></div>
           <Link className="quiet-button" to="/biblioteca">Ver biblioteca <span aria-hidden="true">↗</span></Link>
@@ -290,7 +292,7 @@ function HomeContent() {
       </section>
     </div>
 
-    <section className="calendar-section" id="calendario" aria-labelledby="calendar-title">
+    <section className="calendar-section home-secondary-column" id="calendario" aria-labelledby="calendar-title">
       <div className="calendar-heading">
         <div><h2 id="calendar-title">Esta semana</h2><p>Tu ritmo de publicación.</p></div>
         <div className="week-controls"><span>{weekStart.toLocaleDateString("es-EC", { day: "numeric", month: "short" })} — {days[6].date.toLocaleDateString("es-EC", { day: "numeric", month: "short" })}</span><Link className="text-link" to="/calendario">Abrir</Link></div>
@@ -304,6 +306,7 @@ function HomeContent() {
         </li>)}
       </ol>
     </section>
+    </div>
 
     {visibleOverview.metrics.length > 0 && (
       <section className="page-section" aria-label="Métricas recientes de Instagram">
@@ -326,7 +329,7 @@ function HomeContent() {
     )}
 
     <footer className="page-footer"><span>Un espacio para dar forma a las ideas.</span><span>Nex · tu centro de contenido</span></footer>
-  </>;
+  </div>;
 }
 
 export function HomePage() {
