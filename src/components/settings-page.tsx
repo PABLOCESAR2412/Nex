@@ -39,23 +39,21 @@ function RegisteredUsersSection() {
     return () => { cancelled = true; };
   }, []);
 
+  if (error || !directory || directory.status !== "ready") {
+    return null;
+  }
+
   return <PageSection title="Usuarios registrados" detail="Directorio de solo lectura; el acceso está restringido a administradores.">
-    {error ? <p className="content-feedback" role="alert">No se pudo cargar el directorio de usuarios.</p>
-      : !directory ? <SkeletonRows count={3} label="Cargando usuarios registrados" variant="compact" />
-        : directory.status === "not_configured" ? <p className="settings-hint">Vista protegida y aún sin administrador configurado. Define <code>NEX_ADMIN_EMAILS</code> en las variables del Worker con el correo de inicio de sesión autorizado; admite varios correos separados por comas.</p>
-          : directory.status === "forbidden" ? <p className="content-empty">Esta cuenta no tiene permiso para consultar el directorio.</p>
-            : <>
-              <div className="users-directory-summary"><strong>{directory.total.toLocaleString("es-EC")}</strong><span>cuentas registradas</span></div>
-              {directory.users.length === 0 ? <p className="content-empty">Aún no hay usuarios registrados.</p> : <div className="users-table-wrap">
-                <table className="users-table">
-                  <thead><tr><th>Nombre</th><th>Correo</th><th>Registro</th><th>Sesiones activas</th></tr></thead>
-                  <tbody>{directory.users.map((user) => <tr key={user.email}>
-                    <td>{user.name?.trim() || "Sin nombre"}</td><td>{user.email}</td><td>{formatRegisteredAt(user.created_at)}</td><td>{user.active_sessions}</td>
-                  </tr>)}</tbody>
-                </table>
-              </div>}
-              {directory.truncated && <p className="settings-hint">Se muestran hasta 500 cuentas. Hay {directory.total.toLocaleString("es-EC")} en total.</p>}
-            </>}
+    <div className="users-directory-summary"><strong>{directory.total.toLocaleString("es-EC")}</strong><span>cuentas registradas</span></div>
+    {directory.users.length === 0 ? <p className="content-empty">Aún no hay usuarios registrados.</p> : <div className="users-table-wrap">
+      <table className="users-table">
+        <thead><tr><th>Nombre</th><th>Correo</th><th>Registro</th><th>Sesiones activas</th></tr></thead>
+        <tbody>{directory.users.map((user) => <tr key={user.email}>
+          <td>{user.name?.trim() || "Sin nombre"}</td><td>{user.email}</td><td>{formatRegisteredAt(user.created_at)}</td><td>{user.active_sessions}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
+    {directory.truncated && <p className="settings-hint">Se muestran hasta 500 cuentas. Hay {directory.total.toLocaleString("es-EC")} en total.</p>}
   </PageSection>;
 }
 
@@ -431,15 +429,59 @@ function SecuritySection() {
   );
 }
 
+function AppearanceSection() {
+  const [theme, setTheme] = useState<"dark" | "light">("dark");
+
+  useEffect(() => {
+    const syncTheme = () => {
+      const saved = window.localStorage.getItem("nex-theme");
+      setTheme(saved === "light" ? "light" : "dark");
+    };
+    syncTheme();
+    window.addEventListener("nex-theme-change", syncTheme);
+    return () => window.removeEventListener("nex-theme-change", syncTheme);
+  }, []);
+
+  function applyTheme(nextTheme: "dark" | "light") {
+    setTheme(nextTheme);
+    document.documentElement.dataset.theme = nextTheme;
+    window.localStorage.setItem("nex-theme", nextTheme);
+    window.dispatchEvent(new CustomEvent("nex-theme-change"));
+  }
+
+  return (
+    <PageSection title="Apariencia" detail="Elige el tema visual del estudio. Se sincroniza al instante en todo Nex.">
+      <div className="theme-selector-group" role="group" aria-label="Tema de apariencia">
+        <button
+          type="button"
+          className={`theme-option-button${theme === "dark" ? " is-active" : ""}`}
+          aria-pressed={theme === "dark"}
+          onClick={() => applyTheme("dark")}
+        >
+          <strong>Oscuro</strong>
+          <span>Verde pino profundo</span>
+        </button>
+        <button
+          type="button"
+          className={`theme-option-button${theme === "light" ? " is-active" : ""}`}
+          aria-pressed={theme === "light"}
+          onClick={() => applyTheme("light")}
+        >
+          <strong>Claro</strong>
+          <span>Superficie luminosa</span>
+        </button>
+      </div>
+    </PageSection>
+  );
+}
+
 export function SettingsPage() {
   return <StudioShell active="ajustes">
     <PageIntro title="Ajustes" subtitle="Perfiles de estudio, seguridad, conexión y apariencia de tu estudio." />
     <StudioProfilesSection />
     <SecuritySection />
-    <PageSection title="Apariencia" detail="El modo oscuro se abre por defecto. Puedes cambiarlo desde el botón de tema en la barra superior.">
-      <p className="settings-hint">La preferencia de tema se guarda en este navegador.</p>
-    </PageSection>
-    <PageSection title="Redes sociales" detail="Administra tus conexiones de Buffer, Instagram y TikTok.">
+    <AppearanceSection />
+    <PageSection title="Redes sociales" detail="Administra tus conexiones oficiales de Instagram y TikTok.">
       <Link className="primary-button" to="/cuentas">Gestionar cuentas</Link>
     </PageSection>
     <RegisteredUsersSection />

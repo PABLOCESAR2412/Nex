@@ -281,7 +281,7 @@ describe("Nex views smoke", () => {
     vi.stubGlobal("fetch", fetch);
     try {
       renderRoute("/biblioteca");
-      fireEvent.click(await screen.findByRole("button", { name: "Abrir" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Abrir Video aprobado" }));
       const destination = await screen.findByRole("combobox", { name: "Cuenta de destino" });
       expect(within(destination).getByRole("option", { name: "Instagram · @estudio_norte · Conexión directa" })).toBeInTheDocument();
       expect(within(destination).queryByRole("option", { name: /@cafe_sur/ })).not.toBeInTheDocument();
@@ -317,9 +317,11 @@ describe("Nex views smoke", () => {
     renderRoute("/ajustes");
     await waitFor(() => expect(screen.getByRole("heading", { name: /ajustes/i })).toBeInTheDocument());
   });
-  it("shows the registered-users section in settings", async () => {
+  it("hides the registered-users section in settings when not configured or forbidden", async () => {
     renderRoute("/ajustes");
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Usuarios registrados" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: /ajustes/i })).toBeInTheDocument());
+    await waitFor(() => expect(listRegisteredUsersFn).toHaveBeenCalled());
+    expect(screen.queryByRole("heading", { name: "Usuarios registrados" })).not.toBeInTheDocument();
   });
   it("shows registered-user details for an authorized administrator", async () => {
     vi.mocked(listRegisteredUsersFn).mockResolvedValue({
@@ -332,13 +334,14 @@ describe("Nex views smoke", () => {
     expect(await screen.findByText("ana@example.test")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Sesiones activas" })).toBeInTheDocument();
   });
-  it("shows the active brand selector in the shell when brands exist", async () => {
+  it("shows the active brand selector in the sidebar when brands exist", async () => {
     vi.mocked(listBrandsFn).mockResolvedValue([
       { id: "brand-1", name: "Estudio Norte", description: null, color: null, archived_at: null, created_at: "2026-12-01 10:00:00", content_count: 2, account_count: 1 },
       { id: "brand-2", name: "Café Sur", description: "Canal secundario", color: "#a9c094", archived_at: null, created_at: "2026-12-02 10:00:00", content_count: 0, account_count: 0 },
     ]);
     renderRoute("/");
-    const select = await screen.findByRole("combobox", { name: "Marca activa" });
+    const sidebar = await screen.findByRole("complementary", { name: "Navegación principal" });
+    const select = await within(sidebar).findByRole("combobox", { name: "Marca activa" });
     expect(within(select).getByRole("option", { name: "Centro de control" })).toBeInTheDocument();
     expect(within(select).getByRole("option", { name: "Estudio Norte" })).toBeInTheDocument();
     expect(within(select).getByRole("option", { name: "Café Sur" })).toBeInTheDocument();
@@ -364,7 +367,8 @@ describe("Nex views smoke", () => {
     expect(screen.getByText("Pieza programada")).toBeInTheDocument();
     expect(screen.getByText("Pieza publicada")).toBeInTheDocument();
 
-    const chip = screen.getByRole("button", { name: /Sin fecha/i });
+    const filterGroup = screen.getByRole("group", { name: "Filtrar piezas" });
+    const chip = within(filterGroup).getByRole("button", { name: /Sin fecha/i });
     fireEvent.click(chip);
     await waitFor(() => expect(chip).toHaveAttribute("aria-pressed", "true"));
     expect(screen.getByText("Pieza sin fecha")).toBeInTheDocument();
@@ -396,7 +400,7 @@ describe("Nex views smoke", () => {
     expect(screen.queryByText("Video Sur")).not.toBeInTheDocument();
     expect(listContentFn).toHaveBeenCalledWith({ data: { brandId: "brand-1" } });
   });
-  it("expands the editor when clicking Abrir and shows the Título field", async () => {
+  it("opens the editor modal when clicking a library row and closes on Escape", async () => {
     vi.mocked(listContentFn).mockResolvedValue([{
       id: "c-edit", brand_id: null, title: "Pieza editable", description: null, script: null, type: "video",
       state: "borrador", channels: null, asset_key: null, asset_name: null, asset_content_type: null, asset_size: null,
@@ -405,11 +409,15 @@ describe("Nex views smoke", () => {
     }]);
     renderRoute("/biblioteca");
     expect(await screen.findByText("Pieza editable")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "Título" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Abrir" }));
-    expect(screen.getByRole("textbox", { name: "Título" })).toHaveValue("Pieza editable");
-    expect(screen.getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir Pieza editable" }));
+    const dialog = await screen.findByRole("dialog", { name: "Pieza editable" });
+    expect(within(dialog).getByRole("textbox", { name: "Título" })).toHaveValue("Pieza editable");
+    expect(within(dialog).getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
   it("shows ready-without-date section and destination handle in calendar, and filtered links on home", async () => {
     const base = {
@@ -453,16 +461,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.2.3 below the user profile and opens the changelog dialog on click", async () => {
+  it("shows app version v0.3.3 below the user profile and opens the changelog dialog on click", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.2.3" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.3.3" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.2.3");
+    expect(versionButton).toHaveTextContent("v0.3.3");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.2.3").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Auditoría integral de seguridad y calidad, y pantalla 3D de actualización automática.")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.3.3").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Selector de perfiles en barra lateral, mejoras de tema claro/oscuro, UX de Cuentas y modal de Biblioteca.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.2.3")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.3")).toBeInTheDocument();
     expect(within(dialog).getByText("Asignación correcta de perfil al conectar o reconectar cuentas sociales.")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.2")).toBeInTheDocument();
@@ -531,5 +540,45 @@ describe("Nex views smoke", () => {
     expect(status).toHaveTextContent("Aplicando la versión v0.2.4");
     expect(container.querySelector(".update-3d-stage")).toBeInTheDocument();
     expect(container.querySelectorAll(".update-3d-ring")).toHaveLength(3);
+  });
+  it("hides + Añadir cuenta when active profile already has a platform account and shows error alert banner", async () => {
+    window.localStorage.setItem("nex-brand", "brand-1");
+    vi.mocked(listBrandsFn).mockResolvedValue([
+      { id: "brand-1", name: "Estudio Norte", description: null, color: null, archived_at: null, created_at: "2026-12-01 10:00:00", content_count: 0, account_count: 1 },
+    ]);
+    vi.mocked(listSocialAccountsFn).mockResolvedValue({
+      configured: { Instagram: true, TikTok: true, Buffer: false },
+      accounts: [{
+        id: "ig-norte", brand_id: "brand-1", platform: "Instagram", provider: "nex", handle: "@norte_ig",
+        status: "requiere_atencion", connected_at: null, token_expires_at: null, last_checked_at: null,
+        last_error: "Token de validación inválido",
+      }],
+    });
+    renderRoute("/cuentas");
+    const instagram = within(await screen.findByRole("region", { name: "Cuentas de Instagram" }));
+    const tiktok = within(screen.getByRole("region", { name: "Cuentas de TikTok" }));
+
+    expect(instagram.queryByRole("link", { name: "Añadir cuenta de Instagram" })).not.toBeInTheDocument();
+    expect(instagram.getByRole("alert")).toHaveTextContent("Token de validación inválido");
+    expect(instagram.getByRole("link", { name: "Volver a conectar @norte_ig en Instagram" })).toBeInTheDocument();
+    expect(tiktok.getByRole("link", { name: "Conectar TikTok" })).toHaveAttribute("href", "/api/social/tiktok/connect?brand=brand-1");
+  });
+  it("switches theme between dark and light in settings and syncs dataset.theme", async () => {
+    window.localStorage.removeItem("nex-theme");
+    renderRoute("/ajustes");
+    const themeGroup = await screen.findByRole("group", { name: "Tema de apariencia" });
+    const lightBtn = within(themeGroup).getByRole("button", { name: /Claro/i });
+    const darkBtn = within(themeGroup).getByRole("button", { name: /Oscuro/i });
+    expect(darkBtn).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(lightBtn);
+    expect(lightBtn).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(window.localStorage.getItem("nex-theme")).toBe("light");
+
+    fireEvent.click(darkBtn);
+    expect(darkBtn).toHaveAttribute("aria-pressed", "true");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(window.localStorage.getItem("nex-theme")).toBe("dark");
   });
 });

@@ -15,7 +15,7 @@ const fixtures = vi.hoisted(() => ({
   } as Record<string, string | undefined>,
   accounts: new Map<string, Record<string, unknown>>(),
   updates: [] as Array<{ sql: string; values: unknown[] }>,
-  brands: new Set<string>(["brand-1"]),
+  brands: new Set<string>(["brand-1", "brand-old", "brand-new"]),
   oauthStates: new Map<string, { userId: string; brandId: string | null }>(),
 }));
 
@@ -83,6 +83,9 @@ vi.mock("./db", () => ({
             const existing = Array.from(fixtures.accounts.values()).find(
               (acc) => acc.user_id === values[1] && acc.platform === "TikTok" && acc.external_account_id === values[3],
             );
+            if (existing) {
+              existing.brand_id = values[8] ?? existing.brand_id;
+            }
             return { id: existing ? String(existing.id) : String(values[0]) };
           }
           if (sql.includes("FROM social_accounts")) {
@@ -437,5 +440,35 @@ describe("social health verification and token refresh", () => {
     expect(verified.status).toBe("conectada");
     expect(verified.last_error).toBe("Instagram temporarily unavailable");
     expect(fixtures.accounts.get("ig-transient")?.status).toBe("conectada");
+  });
+
+  it("completeTikTokAuthorization moves an existing TikTok account to the new brand_id on reconnect", async () => {
+    fixtures.accounts.set("tt-existing-brand", {
+      id: "tt-existing-brand",
+      user_id: "user-1",
+      platform: "TikTok",
+      provider: "nex",
+      external_account_id: "tt-open-move",
+      brand_id: "brand-old",
+    });
+
+    const authUrl = await beginTikTokAuthorization("user-1", "https://nex.example", "brand-new");
+    const state = authUrl.searchParams.get("state")!;
+
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json({
+        access_token: "tt-a-move", refresh_token: "tt-r-move", expires_in: 3600, refresh_expires_in: 86400,
+        open_id: "tt-open-move", scope: "user.info.basic,video.upload",
+      }))
+      .mockResolvedValueOnce(Response.json({
+        data: { user: { open_id: "tt-open-move", display_name: "Datos Curiosos" } },
+        error: { code: "ok" },
+      })));
+
+    await expect(completeTikTokAuthorization("user-1", "https://nex.example", "code-move", state)).resolves.toBe("reconnected");
+    const upsertCall = fixtures.updates.filter((u) => u.sql.includes("INSERT INTO social_accounts")).at(-1);
+    expect(upsertCall?.sql).toContain("brand_id = COALESCE(excluded.brand_id, social_accounts.brand_id)");
+    expect(upsertCall?.values[8]).toBe("brand-new");
+    expect(fixtures.accounts.get("tt-existing-brand")?.brand_id).toBe("brand-new");
   });
 });

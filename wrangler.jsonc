@@ -7,7 +7,9 @@
   "main": "./src/server.ts",
   "observability": { "enabled": true },
   "triggers": { "crons": ["*/5 * * * *"] },
-  "vars": {},
+  "vars": {
+    "NEX_ADMIN_EMAILS": "pablocesar.t.g@gmail.com"
+  },
   "d1_databases": [
     {
       "binding": "nex_db",

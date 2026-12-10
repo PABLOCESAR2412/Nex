@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useBrands } from "./brand-context";
-import { Icon, PageIntro, StudioShell } from "./studio-shell";
+import { Icon, PageIntro, StudioShell, useDialogFocusTrap } from "./studio-shell";
 import { SkeletonRows } from "./loading-skeletons";
 import { accountLabel, formatFileSize, PageSection, providerLabel, stateLabels } from "./studio-ui";
 import {
@@ -427,6 +427,52 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
   </div>;
 }
 
+function ContentEditorDialog({
+  item,
+  accounts,
+  onClose,
+  onChanged,
+  onDeleted,
+}: {
+  item: ContentItem;
+  accounts: SocialAccountSummary[];
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+  onDeleted: (assetCleanupPending: boolean) => Promise<void>;
+}) {
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogFocusTrap(dialogRef, onClose);
+
+  return (
+    <div
+      className="dialog-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        ref={dialogRef}
+        className="mcp-dialog library-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="library-dialog-title"
+      >
+        <div className="mcp-dialog-heading">
+          <div>
+            <h2 id="library-dialog-title">{item.title}</h2>
+            <p>{stateLabels[item.state as ContentState] ?? item.state} · {formatRelativeUpdated(item.updated_at)}</p>
+          </div>
+          <button className="icon-button" type="button" onClick={onClose} aria-label="Cerrar">
+            <Icon><path d="m6 6 12 12M18 6 6 18" /></Icon>
+          </button>
+        </div>
+        <ContentEditor item={item} accounts={accounts} onChanged={onChanged} onDeleted={onDeleted} />
+      </section>
+    </div>
+  );
+}
+
 function LibraryContent() {
   const { brands, activeBrandId, activeBrand } = useBrands();
   const navigate = useNavigate();
@@ -601,8 +647,23 @@ function LibraryContent() {
             const scheduledLabel = item.scheduled_at
               ? new Date(item.scheduled_at).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" })
               : "Sin fecha";
+            const openItem = () => setExpandedId(item.id);
             return (
-              <li className={`library-row library-row-compact${isExpanded ? " is-expanded" : ""}`} key={item.id}>
+              <li
+                className={`library-row library-row-compact library-row-clickable${isExpanded ? " is-expanded" : ""}`}
+                key={item.id}
+                role="button"
+                tabIndex={0}
+                aria-haspopup="dialog"
+                aria-label={`Abrir ${item.title}`}
+                onClick={openItem}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    openItem();
+                  }
+                }}
+              >
                 <div className="library-compact-summary">
                   <div className="asset-monogram" aria-hidden="true"><span>{item.asset_content_type?.startsWith("image/") ? "I" : item.asset_content_type?.startsWith("video/") ? "V" : "N"}</span></div>
                   <div className="library-main">
@@ -623,33 +684,32 @@ function LibraryContent() {
                       <span>{formatRelativeUpdated(item.updated_at)}</span>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="quiet-button library-row-toggle"
-                    aria-expanded={isExpanded}
-                    onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                  >
-                    {isExpanded ? "Cerrar" : "Abrir"}
-                  </button>
+                  <span className="library-row-open-hint" aria-hidden="true">Editar ›</span>
                 </div>
-                {isExpanded && (
-                  <ContentEditor
-                    item={item}
-                    accounts={socialAccounts}
-                    onChanged={refresh}
-                    onDeleted={async (cleanupPending) => {
-                      setExpandedId(null);
-                      await refresh();
-                      if (cleanupPending) setError("La pieza se eliminó; no se pudo borrar su archivo de R2.");
-                    }}
-                  />
-                )}
               </li>
             );
           })}
         </ul>
       )}
     </PageSection>
+    {expandedId && (() => {
+      const selectedItem = visibleItems.find((item) => item.id === expandedId) ?? brandScopedItems.find((item) => item.id === expandedId);
+      if (!selectedItem) return null;
+      return (
+        <ContentEditorDialog
+          key={selectedItem.id}
+          item={selectedItem}
+          accounts={socialAccounts}
+          onClose={() => setExpandedId(null)}
+          onChanged={refresh}
+          onDeleted={async (cleanupPending) => {
+            setExpandedId(null);
+            await refresh();
+            if (cleanupPending) setError("La pieza se eliminó; no se pudo borrar su archivo de R2.");
+          }}
+        />
+      );
+    })()}
     <div className="library-footnote"><span>{visibleItems.length} piezas{searchQuery || activeFilter !== "todas" ? " mostradas" : ""}</span><span>Tu biblioteca · archivos privados.</span></div>
   </>;
 }

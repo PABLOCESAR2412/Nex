@@ -14,7 +14,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
-function useDialogFocusTrap(dialogRef: RefObject<HTMLElement | null>, onClose: () => void) {
+export function useDialogFocusTrap(dialogRef: RefObject<HTMLElement | null>, onClose: () => void) {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
@@ -305,20 +305,23 @@ function VersionChangelogDialog({ onClose }: { onClose: () => void }) {
 
 function BrandBreadcrumbSelect() {
   const { brands, activeBrandId, setActiveBrandId } = useBrands();
-  if (brands.length === 0) return <span>Centro de control</span>;
+  if (brands.length === 0) return null;
   return (
-    <select
-      aria-label="Marca activa"
-      className="mcp-client-select"
-      style={{ width: "auto", minHeight: 30, padding: "0 8px", fontSize: 11 }}
-      value={activeBrandId ?? "all"}
-      onChange={(event) => setActiveBrandId(event.target.value === "all" ? null : event.target.value)}
-    >
-      <option value="all">Centro de control</option>
-      {brands.map((brand) => (
-        <option key={brand.id} value={brand.id}>{brand.name}</option>
-      ))}
-    </select>
+    <div className="sidebar-profile-switcher">
+      <label className="sidebar-profile-label" htmlFor="sidebar-brand-select">Perfil activo</label>
+      <select
+        id="sidebar-brand-select"
+        aria-label="Marca activa"
+        className="sidebar-profile-select"
+        value={activeBrandId ?? "all"}
+        onChange={(event) => setActiveBrandId(event.target.value === "all" ? null : event.target.value)}
+      >
+        <option value="all">Centro de control</option>
+        {brands.map((brand) => (
+          <option key={brand.id} value={brand.id}>{brand.name}</option>
+        ))}
+      </select>
+    </div>
   );
 }
 
@@ -332,10 +335,15 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("nex-theme");
-    const nextTheme: Theme = saved === "light" ? "light" : "dark";
-    setTheme(nextTheme);
-    document.documentElement.dataset.theme = nextTheme;
+    const syncTheme = () => {
+      const saved = window.localStorage.getItem("nex-theme");
+      const nextTheme: Theme = saved === "light" ? "light" : "dark";
+      setTheme(nextTheme);
+      document.documentElement.dataset.theme = nextTheme;
+    };
+    syncTheme();
+    window.addEventListener("nex-theme-change", syncTheme);
+    return () => window.removeEventListener("nex-theme-change", syncTheme);
   }, []);
 
   useEffect(() => {
@@ -387,6 +395,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
     setTheme(nextTheme);
     document.documentElement.dataset.theme = nextTheme;
     window.localStorage.setItem("nex-theme", nextTheme);
+    window.dispatchEvent(new CustomEvent("nex-theme-change"));
   }
 
   function searchContent(event: FormEvent<HTMLFormElement>) {
@@ -408,6 +417,8 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
         <svg className="brand-mark" viewBox="0 0 40 40" aria-hidden="true"><path d="M9 30 30 9M11 10l19 20M8 20h24" /><circle cx="9" cy="30" r="2.2" /><circle cx="30" cy="9" r="2.2" /><circle cx="30" cy="30" r="2.2" /></svg>
         <span>Nex</span>
       </Link>
+
+      <BrandBreadcrumbSelect />
 
       <nav className="primary-nav">
         <p className="nav-label">Espacio</p>
@@ -450,7 +461,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
 
     <main className="main-panel">
       <header className="topbar">
-        <div className="breadcrumb"><BrandBreadcrumbSelect /><svg className="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg><span className="breadcrumb-current">{navigation.find((item) => item.key === active)?.label ?? (active === "despliegues" ? "Despliegues" : "")}</span></div>
+        <div className="breadcrumb"><span className="breadcrumb-current">{navigation.find((item) => item.key === active)?.label ?? (active === "despliegues" ? "Despliegues" : "")}</span></div>
         <div className="topbar-actions">
           <form className="search-box" role="search" onSubmit={searchContent}>
             <Icon><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></Icon>

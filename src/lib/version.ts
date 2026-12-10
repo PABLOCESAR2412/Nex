@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.2.3";
+export const APP_VERSION = "0.3.3";
 
 export type ReleaseNote = {
   version: string;
@@ -17,6 +17,17 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.3.3",
+    date: "2026-12-10",
+    summary: "Selector de perfiles en barra lateral, mejoras de tema claro/oscuro, UX de Cuentas y modal de Biblioteca.",
+    changes: [
+      "Selector de perfil activo movido debajo del logo Nex en la barra lateral y barra superior más delgada.",
+      "Refinamiento visual en modo oscuro y modo claro con selector real de apariencia en Ajustes.",
+      "Cuentas con regla de 1 cuenta por plataforma por perfil, botones de acción reales y alertas destacadas de error.",
+      "Biblioteca con apertura en ventana modal al hacer clic en cualquier fila de pieza.",
+    ],
+  },
   {
     version: "0.2.3",
     date: "2026-12-10",

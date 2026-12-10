@@ -70,4 +70,30 @@ describe("registered users directory", () => {
     expect(directoryQuery).not.toMatch(/password_hash|password/i);
     expect(mocks.bindings[1]).toHaveLength(1);
   });
+
+  it("grants superadmin access to pablocesar.t.g@gmail.com and denies other accounts", async () => {
+    mocks.adminEmails = "pablocesar.t.g@gmail.com";
+    mocks.first.mockResolvedValueOnce({ email: "other@example.com" });
+    await expect(listRegisteredUsers("other-id")).resolves.toEqual({ status: "forbidden" });
+
+    mocks.first
+      .mockResolvedValueOnce({ email: "PabloCesar.T.G@gmail.com" })
+      .mockResolvedValueOnce({ total: 2 });
+    mocks.all.mockResolvedValueOnce({
+      results: [
+        { name: "Pablo", email: "pablocesar.t.g@gmail.com", created_at: "2026-11-14 10:00:00", active_sessions: 1 },
+        { name: "Otro", email: "other@example.com", created_at: "2026-11-15 10:00:00", active_sessions: 0 },
+      ],
+    });
+
+    await expect(listRegisteredUsers("superadmin-id")).resolves.toEqual({
+      status: "ready",
+      total: 2,
+      users: [
+        { name: "Pablo", email: "pablocesar.t.g@gmail.com", created_at: "2026-11-14 10:00:00", active_sessions: 1 },
+        { name: "Otro", email: "other@example.com", created_at: "2026-11-15 10:00:00", active_sessions: 0 },
+      ],
+      truncated: false,
+    });
+  });
 });

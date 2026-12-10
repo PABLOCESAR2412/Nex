@@ -2091,3 +2091,332 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
     animation: none;
   }
 }
+
+/* v0.3.3 — Sidebar profile selector, slimmer topbar, Accounts UX, Library modal & Theme selector */
+.sidebar-profile-switcher {
+  margin-top: 18px;
+  padding: 10px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 3%);
+  display: grid;
+  gap: 6px;
+}
+
+.sidebar-profile-label {
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--quiet);
+  font-weight: 600;
+}
+
+.sidebar-profile-select {
+  width: 100%;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--pine-850);
+  color: var(--ivory);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sidebar-profile-select:hover,
+.sidebar-profile-select:focus-visible {
+  border-color: var(--sage-400);
+  outline: none;
+}
+
+.topbar {
+  height: 58px;
+  gap: 18px;
+  padding: 0 clamp(18px, 2.5vw, 36px);
+  background: rgb(16 27 20 / 84%);
+  backdrop-filter: blur(8px);
+}
+
+.breadcrumb-current {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ivory);
+}
+
+.account-card {
+  margin-top: 12px;
+  padding: 4px 14px 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: rgb(255 255 255 / 2%);
+}
+
+.account-card-alert {
+  border-color: rgb(214 134 118 / 45%);
+  background: rgb(153 74 59 / 8%);
+}
+
+.account-card .account-row {
+  min-height: 72px;
+  grid-template-columns: 42px minmax(170px, 1fr) minmax(120px, .7fr) minmax(140px, auto);
+  padding: 10px 2px;
+}
+
+.account-alert-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 11px 13px;
+  border: 1px solid rgb(214 134 118 / 42%);
+  border-radius: 10px;
+  background: rgb(153 74 59 / 14%);
+  color: #f4d6d0;
+}
+
+.account-alert-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.account-alert-copy strong {
+  font-size: 11px;
+  color: #fce8e4;
+}
+
+.account-alert-copy p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #f0cbc4;
+}
+
+.account-alert-action {
+  border: 1px solid rgb(244 214 208 / 45%);
+  border-radius: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.account-alert-action:hover {
+  border-color: #fce8e4;
+  background: rgb(255 255 255 / 18%);
+}
+
+.account-disconnect-row {
+  padding: 12px 2px 2px;
+  gap: 12px;
+}
+
+.account-health-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.account-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.account-brand-select {
+  width: auto;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.account-disconnect-row .quiet-button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 4%);
+  color: var(--text);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.account-disconnect-row .quiet-button:hover:not(:disabled) {
+  border-color: var(--sage-400);
+  background: rgb(169 192 148 / 12%);
+}
+
+.account-disconnect-row .account-danger-button {
+  border-color: rgb(214 134 118 / 38%);
+  background: rgb(153 74 59 / 12%);
+  color: #e6b8af;
+}
+
+.account-disconnect-row .account-danger-button:hover:not(:disabled) {
+  border-color: rgb(214 134 118 / 65%);
+  background: rgb(153 74 59 / 20%);
+  color: #fce8e4;
+}
+
+.library-row-clickable {
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.library-row-clickable:hover,
+.library-row-clickable:focus-visible {
+  border-color: var(--sage-400);
+  background: rgb(169 192 148 / 6%);
+  outline: none;
+}
+
+.library-row-open-hint {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.library-row-clickable:hover .library-row-open-hint {
+  color: var(--ivory);
+}
+
+.library-dialog {
+  width: min(760px, 100%);
+  max-height: min(88vh, 840px);
+}
+
+.theme-selector-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.theme-option-button {
+  min-width: 170px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 2%);
+  color: var(--text);
+  text-align: left;
+  display: grid;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.theme-option-button strong {
+  font-size: 13px;
+  color: var(--ivory);
+}
+
+.theme-option-button span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.theme-option-button:hover {
+  border-color: var(--sage-400);
+}
+
+.theme-option-button.is-active {
+  border-color: var(--sage-400);
+  background: rgb(169 192 148 / 12%);
+  box-shadow: 0 0 0 1px rgb(169 192 148 / 28%);
+}
+
+:root[data-theme="light"] .sidebar-profile-switcher {
+  background: #f4f8f3;
+  border-color: var(--line);
+}
+
+:root[data-theme="light"] .sidebar-profile-select {
+  background: #fff;
+  color: var(--ivory);
+  border-color: var(--line-strong);
+}
+
+:root[data-theme="light"] .topbar {
+  background: rgb(255 255 255 / 92%);
+}
+
+:root[data-theme="light"] .account-card {
+  background: #fff;
+  border-color: var(--line-strong);
+  box-shadow: 0 2px 10px rgb(19 43 27 / 4%);
+}
+
+:root[data-theme="light"] .account-card-alert {
+  border-color: rgb(153 74 59 / 38%);
+  background: #fdf6f5;
+}
+
+:root[data-theme="light"] .account-alert-banner {
+  border-color: rgb(153 74 59 / 32%);
+  background: #fbeae7;
+  color: #6e281d;
+}
+
+:root[data-theme="light"] .account-alert-copy strong {
+  color: #5c1f16;
+}
+
+:root[data-theme="light"] .account-alert-copy p {
+  color: #7a3126;
+}
+
+:root[data-theme="light"] .account-alert-action {
+  border-color: rgb(153 74 59 / 40%);
+  background: #fff;
+  color: #7a3126;
+}
+
+:root[data-theme="light"] .account-alert-action:hover {
+  border-color: #7a3126;
+  background: #fff7f6;
+}
+
+:root[data-theme="light"] .account-disconnect-row .quiet-button {
+  background: #f6faf5;
+  border-color: var(--line-strong);
+  color: var(--ivory);
+}
+
+:root[data-theme="light"] .account-disconnect-row .quiet-button:hover:not(:disabled) {
+  background: #e9f2e8;
+  border-color: var(--sage-400);
+}
+
+:root[data-theme="light"] .account-disconnect-row .account-danger-button {
+  background: #fdf1ef;
+  border-color: rgb(153 74 59 / 30%);
+  color: #8a382a;
+}
+
+:root[data-theme="light"] .account-disconnect-row .account-danger-button:hover:not(:disabled) {
+  background: #fae3df;
+  border-color: rgb(153 74 59 / 55%);
+}
+
+:root[data-theme="light"] .library-row-clickable:hover,
+:root[data-theme="light"] .library-row-clickable:focus-visible {
+  background: #f2f7f1;
+}
+
+:root[data-theme="light"] .theme-option-button {
+  background: #fff;
+}
+
+:root[data-theme="light"] .theme-option-button.is-active {
+  background: #e8f1e7;
+}

@@ -14,6 +14,7 @@ function SocialAccountRow({
   brands,
   busy,
   verifying,
+  reconnectHref,
   onBrandChange,
   onVerify,
   actions,
@@ -24,6 +25,7 @@ function SocialAccountRow({
   brands: Array<{ id: string; name: string }>;
   busy: boolean;
   verifying: boolean;
+  reconnectHref?: string;
   onBrandChange: (brandId: string | null) => void;
   onVerify: () => void;
   actions?: React.ReactNode;
@@ -31,6 +33,7 @@ function SocialAccountRow({
   const instagram = account.platform === "Instagram";
   const expired = instagram && !!account.token_expires_at && Date.parse(account.token_expires_at) <= Date.now();
   const connected = account.status === "conectada" && !expired;
+  const needsAttention = account.status === "requiere_atencion" || expired || Boolean(account.last_error);
   const status = account.status === "requiere_atencion"
     ? "Requiere atención"
     : expired
@@ -39,9 +42,11 @@ function SocialAccountRow({
         ? "Conectada"
         : "Desconectada";
   const healthText = describeHealth(account);
+  const alertDetail = account.last_error
+    || (expired ? `La autorización de ${account.platform} venció. Vuelve a conectar la cuenta para continuar.` : "Esta cuenta requiere atención. Vuelve a conectar para restablecer el acceso.");
 
   return (
-    <li>
+    <li className={`account-card${needsAttention ? " account-card-alert" : ""}`}>
       <div className="account-row">
         <div className={`account-social account-social-${account.platform.toLowerCase()}`}>
           <SocialIcon platform={account.platform} />
@@ -54,15 +59,27 @@ function SocialAccountRow({
         <div className="account-purpose">{instagram ? "Reels" : "Borradores de video"}</div>
         <span className={`account-status${connected ? "" : " account-status-muted"}`}><i />{status}</span>
       </div>
+      {needsAttention && (
+        <div className="account-alert-banner" role="alert">
+          <div className="account-alert-copy">
+            <strong>Problema de conexión</strong>
+            <p>{alertDetail}</p>
+          </div>
+          {reconnectHref && (
+            <a href={reconnectHref} className="quiet-button account-alert-action" aria-label={`Volver a conectar ${label} en ${account.platform}`}>
+              Volver a conectar
+            </a>
+          )}
+        </div>
+      )}
       <div className="account-disconnect-row">
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+        <div className="account-health-copy">
           <span>{healthText}</span>
         </div>
-        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "12px" }}>
+        <div className="account-row-actions">
           <select
             aria-label={`Perfil de ${label}`}
-            className="mcp-client-select"
-            style={{ width: "auto", minHeight: 30, padding: "0 8px", fontSize: 10 }}
+            className="mcp-client-select account-brand-select"
             value={account.brand_id ?? ""}
             disabled={busy}
             onChange={(event) => onBrandChange(event.target.value || null)}
@@ -351,6 +368,7 @@ function AccountsContent() {
       const instagram = platform === "Instagram";
       const accounts = profileAccounts.filter((account) => account.platform === platform);
       const endpoint = connectHref(provider);
+      const canAddPlatformAccount = activeBrandId === null || accounts.length === 0;
       const action = accounts.length ? "Añadir cuenta" : `Conectar ${platform}`;
       return <section key={platform} aria-label={`Cuentas de ${platform}`}>
         <div className="account-overview">
@@ -359,7 +377,7 @@ function AccountsContent() {
             <strong>{platform}</strong>
             <p>{instagram ? "Publica Reels directamente en cuentas profesionales." : "Envía videos a la bandeja para completarlos en TikTok."}</p>
             {!instagram && <p>Modo: bandeja de borradores (terminas la publicación en la app de TikTok).</p>}
-            {connections.configured[platform] && accounts.length > 0 && (
+            {connections.configured[platform] && canAddPlatformAccount && accounts.length > 0 && (
               <p>
                 {instagram
                   ? "Instagram pedirá iniciar sesión de nuevo: entra con el otro perfil profesional."
@@ -367,7 +385,7 @@ function AccountsContent() {
               </p>
             )}
           </div>
-          {connections.configured[platform] && <a className="primary-button" href={endpoint} aria-label={accounts.length ? `Añadir cuenta de ${platform}` : action}>
+          {connections.configured[platform] && canAddPlatformAccount && <a className="primary-button" href={endpoint} aria-label={accounts.length ? `Añadir cuenta de ${platform}` : action}>
             <Icon><path d="M12 5v14M5 12h14" /></Icon><span>{action}</span>
           </a>}
         </div>
@@ -380,6 +398,8 @@ function AccountsContent() {
             const label = accountLabel(account, accounts);
             const connected = account.status === "conectada";
             const expired = instagram && !!account.token_expires_at && Date.parse(account.token_expires_at) <= Date.now();
+            const showReconnectInRow = connections.configured[platform] && (!connected || expired)
+              && !(account.status === "requiere_atencion" || expired || Boolean(account.last_error));
             return <SocialAccountRow
               key={account.id}
               account={account}
@@ -388,14 +408,15 @@ function AccountsContent() {
               brands={brands}
               busy={busy}
               verifying={verifyingId === account.id}
+              reconnectHref={connections.configured[platform] ? endpoint : undefined}
               onBrandChange={(brandId) => void assignBrand(account, label, brandId)}
               onVerify={() => void verifyAccount(account, label)}
-              actions={(connected || connections.configured[platform]) && <>
-                {connections.configured[platform] && (!connected || expired) && (
+              actions={(connected || showReconnectInRow) && <>
+                {showReconnectInRow && (
                   <a href={endpoint} className="quiet-button" aria-label={`Volver a conectar ${label} en ${platform}`}>Volver a conectar</a>
                 )}
                 {connected && (
-                  <button className="quiet-button" type="button" disabled={busy} onClick={() => void disconnectAccount(account, label)}>
+                  <button className="quiet-button account-danger-button" type="button" disabled={busy} onClick={() => void disconnectAccount(account, label)}>
                     {disconnecting === account.id ? "Desconectando…" : `Desconectar ${label}`}
                   </button>
                 )}
