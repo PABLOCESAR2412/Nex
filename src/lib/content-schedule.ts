@@ -31,11 +31,14 @@ export function planSchedule(current: ScheduleCurrent, input: ScheduleInput, now
   }
 
   if (!input.scheduledAt) return { error: "Añade una fecha y hora para programar la pieza." };
+  const scheduledMs = new Date(input.scheduledAt).getTime();
+  if (!Number.isFinite(scheduledMs)) return { error: "Añade una fecha y hora válida para programar la pieza." };
+  const normalizedScheduledAt = new Date(scheduledMs).toISOString();
   const unchanged = current.state === "programada"
     && current.publish_account_id === input.publishAccountId
     && !!current.scheduled_at
-    && new Date(current.scheduled_at).getTime() === new Date(input.scheduledAt).getTime();
-  if (!unchanged && new Date(input.scheduledAt).getTime() <= now) return { error: "La fecha de publicación debe estar en el futuro." };
+    && new Date(current.scheduled_at).getTime() === scheduledMs;
+  if (!unchanged && scheduledMs <= now) return { error: "La fecha de publicación debe estar en el futuro." };
 
   if (input.publishAccountId) {
     const approved = current.state === "aprobada" || (current.state === "programada" && current.publish_account_id === input.publishAccountId);
@@ -44,7 +47,7 @@ export function planSchedule(current: ScheduleCurrent, input: ScheduleInput, now
 
   return {
     state: "programada",
-    scheduledAt: input.scheduledAt,
+    scheduledAt: normalizedScheduledAt,
     publishAccountId: input.publishAccountId,
     scheduleStatus: input.publishAccountId ? (unchanged ? current.schedule_status ?? "pending" : "pending") : null,
     scheduleError: input.publishAccountId && unchanged ? current.schedule_error : null,

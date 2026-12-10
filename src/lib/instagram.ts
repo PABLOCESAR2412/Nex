@@ -50,6 +50,16 @@ export function graphUrl(path: string) {
   return "https://graph.instagram.com/" + config.graphVersion + "/" + path.replace(/^\/+/, "");
 }
 
+export class InstagramApiError extends Error {
+  readonly isTransient: boolean;
+
+  constructor(message: string, readonly httpStatus: number) {
+    super(message);
+    this.name = "InstagramApiError";
+    this.isTransient = httpStatus >= 500 || httpStatus === 429 || httpStatus === 0;
+  }
+}
+
 export async function instagramRequest<T>(
   path: string,
   accessToken: string,
@@ -57,20 +67,25 @@ export async function instagramRequest<T>(
 ): Promise<T> {
   const response = await fetch(graphUrl(path), {
     method: options.method ?? "GET",
+    redirect: "manual",
+    signal: AbortSignal.timeout(8_000),
     headers: {
       authorization: "Bearer " + accessToken,
       ...(options.body ? { "content-type": "application/x-www-form-urlencoded" } : {}),
     },
     body: options.body,
   });
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    throw new InstagramApiError("Instagram no pudo completar la solicitud.", response.status || 302);
+  }
   const result = await response.json().catch(() => null) as {
     error?: { message?: string };
     [key: string]: unknown;
   } | null;
   if (!response.ok || result?.error) {
-    throw new Error(result?.error?.message || "Instagram no pudo completar la solicitud.");
+    throw new InstagramApiError(result?.error?.message || "Instagram no pudo completar la solicitud.", response.status);
   }
-  if (!result) throw new Error("Instagram devolvió una respuesta vacía.");
+  if (!result) throw new InstagramApiError("Instagram devolvió una respuesta vacía.", response.status);
   return result as T;
 }
 

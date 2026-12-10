@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.1.3";
+export const APP_VERSION = "0.2.3";
 
 export type ReleaseNote = {
   version: string;
@@ -17,6 +17,16 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.2.3",
+    date: "2026-12-10",
+    summary: "Auditoría integral de seguridad y calidad, y pantalla 3D de actualización automática.",
+    changes: [
+      "Pantalla de carga 3D corporativa cuando entra una nueva versión de Nex en producción.",
+      "Endurecimiento de aislamiento por usuario en flujos sociales, OAuth MCP y manejo de errores transitorios.",
+      "Corrección de foco accesible en diálogos, limpieza de efectos al cambiar de perfil y validación de enlaces externos.",
+    ],
+  },
   {
     version: "0.1.3",
     date: "2026-12-08",

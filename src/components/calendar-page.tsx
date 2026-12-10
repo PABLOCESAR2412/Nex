@@ -29,6 +29,7 @@ function CalendarContent() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
     listContentFn(activeBrandId ? { data: { brandId: activeBrandId } } : undefined)
       .then((result) => { if (!cancelled) setItems(result); })
       .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : "No se pudo cargar el calendario."); })

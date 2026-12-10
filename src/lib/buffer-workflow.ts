@@ -82,22 +82,22 @@ function bufferStatus(post: BufferPost, oldSchedulingType: string | null) {
   return { status: "processing", error: null, detail: null };
 }
 
-async function recordPost(job: BufferJob, post: BufferPost) {
+async function recordPost(userId: string, job: BufferJob, post: BufferPost) {
   const next = { ...job, ...bufferStatus(post, job.scheduling_type), provider_post_id: post.id,
     scheduling_type: post.schedulingType ?? job.scheduling_type, external_link: post.externalLink };
   const done = next.status === "published" || next.status === "failed";
   const db = getDb();
   const update = db.prepare(`UPDATE buffer_publish_jobs SET status = ?, provider_post_id = ?, scheduling_type = ?, external_link = ?, error = ?, detail = ?,
       media_hash = CASE WHEN ? THEN NULL ELSE media_hash END
-      WHERE id = ? AND user_id = (SELECT user_id FROM content_items WHERE id = ?) AND status = ?`)
-    .bind(next.status, post.id, next.scheduling_type, next.external_link, next.error, next.detail, done ? 1 : 0, job.id, job.content_id, job.status);
+      WHERE id = ? AND user_id = ? AND status = ?`)
+    .bind(next.status, post.id, next.scheduling_type, next.external_link, next.error, next.detail, done ? 1 : 0, job.id, userId, job.status);
   if (next.status === "published") {
     await db.batch([update, db.prepare(`UPDATE content_items SET state = 'publicada', scheduled_at = NULL, updated_at = datetime('now')
-      WHERE id = ? AND EXISTS (SELECT 1 FROM buffer_publish_jobs WHERE id = ? AND status = 'published')`).bind(job.content_id, job.id)]);
+      WHERE id = ? AND user_id = ? AND EXISTS (SELECT 1 FROM buffer_publish_jobs WHERE id = ? AND user_id = ? AND status = 'published')`).bind(job.content_id, userId, job.id, userId)]);
   } else {
     await update.run();
   }
-  return await db.prepare("SELECT * FROM buffer_publish_jobs WHERE id = ? AND content_id = ?").bind(job.id, job.content_id).first<BufferJob>() ?? next;
+  return await db.prepare("SELECT * FROM buffer_publish_jobs WHERE id = ? AND user_id = ? AND content_id = ?").bind(job.id, userId, job.content_id).first<BufferJob>() ?? next;
 }
 
 export const handleBufferPublishRequest = createServerOnlyFn(async (request: Request, userId: string) => {
@@ -160,7 +160,7 @@ export const handleBufferPublishRequest = createServerOnlyFn(async (request: Req
     try {
       const post = await createBufferVideoPost(settings.apiKey, { channel, caption, videoUrl });
       if (post.channelId !== channel.id) throw new Error("Buffer devolvió otro destino.");
-      return jobResponse(await recordPost(job, post));
+      return jobResponse(await recordPost(userId, job, post));
     } catch (error) {
       const rejected = error instanceof BufferApiError && error.definitive;
       const status = rejected ? "failed" : "needs_review";
@@ -190,7 +190,7 @@ export const handleBufferPublishRequest = createServerOnlyFn(async (request: Req
       if (post.id !== found.provider_post_id || externalId(post.channelId) !== found.external_account_id) {
         return failure("Buffer devolvió una publicación distinta. Revisa el envío en Buffer.", 502);
       }
-      return jobResponse(await recordPost(found, post));
+      return jobResponse(await recordPost(userId, found, post));
     } catch (error) {
       return failure(error instanceof BufferApiError ? error.message : "No se pudo consultar el envío en Buffer.", 502);
     }

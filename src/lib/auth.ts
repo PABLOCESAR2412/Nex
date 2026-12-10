@@ -100,7 +100,8 @@ export const getCurrentSession = createServerOnlyFn(async (): Promise<Session | 
     clearSessionCookie();
     return null;
   }
-  if (new Date(row.expires_at).getTime() <= Date.now()) {
+  const expiresAtMs = Date.parse(row.expires_at);
+  if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
     await getDb().prepare("DELETE FROM sessions WHERE id = ?").bind(row.id).run();
     clearSessionCookie();
     return null;
@@ -198,7 +199,10 @@ export const loginFn = createServerFn({ method: "POST" })
   .validator(z.object({ email: z.string().trim().email("Ingresa un correo válido.").transform(normalizeEmail), password: z.string() }))
   .handler(async ({ data }) => {
     await assertLoginAllowed(data.email);
-    if (!isAllowedAccountEmail(data.email)) throw new Error("Correo o contraseña incorrectos.");
+    if (!isAllowedAccountEmail(data.email)) {
+      await verifyPassword(data.password, await getDummyHash());
+      throw new Error("Correo o contraseña incorrectos.");
+    }
     const db = getDb();
     const user = await db
       .prepare("SELECT id, password_hash, password_change_required FROM users WHERE lower(trim(email)) = ?")
@@ -239,6 +243,7 @@ export const changePasswordFn = createServerFn({ method: "POST" })
       db.prepare("UPDATE users SET password_hash = ?, password_change_required = 0 WHERE id = ?")
         .bind(newHash, session.userId),
       db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(session.userId),
+      db.prepare("UPDATE password_reset_tokens SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL").bind(session.userId),
       db.prepare("UPDATE mcp_tokens SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL").bind(session.userId),
       db.prepare("UPDATE mcp_oauth_grants SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL").bind(session.userId),
       created.statement,
@@ -264,6 +269,7 @@ export const updateAccountPassword = createServerOnlyFn(async (userId: string, d
   const results = await db.batch([
     db.prepare("UPDATE users SET password_hash = ?, password_change_required = 0 WHERE id = ?").bind(newHash, userId),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
+    db.prepare("UPDATE password_reset_tokens SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL").bind(userId),
     created.statement,
   ]);
   if (results[0]?.meta.changes !== 1) throw new Error("No se pudo actualizar la contraseña.");
@@ -376,11 +382,11 @@ export const resetAccountPasswordWithCode = createServerOnlyFn(async (data: { em
   }
 
   let matchedReset: { id: string } | null = null;
+  const nowIso = new Date().toISOString();
   if (!matchedRecovery) {
     const cleanCode = data.code.trim().replace(/\s+/g, "");
     if (cleanCode.length > 0) {
       const tokenHash = await sha256Hex(cleanCode);
-      const nowIso = new Date().toISOString();
       matchedReset = await db
         .prepare("SELECT id FROM password_reset_tokens WHERE user_id = ? AND token_hash = ? AND used_at IS NULL AND expires_at > ?")
         .bind(user.id, tokenHash, nowIso)
@@ -396,12 +402,13 @@ export const resetAccountPasswordWithCode = createServerOnlyFn(async (data: { em
   const created = await createSession(db, user.id);
   const markUsedStmt = matchedRecovery
     ? db.prepare("UPDATE recovery_codes SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL").bind(matchedRecovery.id)
-    : db.prepare("UPDATE password_reset_tokens SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL").bind(matchedReset!.id);
+    : db.prepare("UPDATE password_reset_tokens SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL AND expires_at > ?").bind(matchedReset!.id, nowIso);
 
   const results = await db.batch([
     markUsedStmt,
     db.prepare("UPDATE users SET password_hash = ?, password_change_required = 0 WHERE id = ?").bind(newHash, user.id),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
+    db.prepare("UPDATE password_reset_tokens SET used_at = datetime('now') WHERE user_id = ? AND used_at IS NULL").bind(user.id),
     db.prepare("UPDATE mcp_tokens SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL").bind(user.id),
     db.prepare("UPDATE mcp_oauth_grants SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL").bind(user.id),
     created.statement,

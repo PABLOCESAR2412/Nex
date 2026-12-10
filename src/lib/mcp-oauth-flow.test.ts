@@ -421,4 +421,34 @@ describe("MCP OAuth token client policy", () => {
       "client-test-id",
     ]);
   });
+
+  it("rejects an empty scope parameter during refresh_token rotation", async () => {
+    fakeDb.first
+      .mockResolvedValueOnce(clientRow(["authorization_code", "refresh_token"]))
+      .mockResolvedValueOnce({
+        id: "grant-test-id",
+        user_id: "user-test-id",
+        email: "pablocesar.t.g@gmail.com",
+        client_id: "client-test-id",
+        client_name: "Hermes",
+        resource,
+        scopes: "nex:read",
+        access_token_hash: "old-access-hash",
+        refresh_token_hash: "hash:old-refresh-token",
+        access_expires_at: new Date(Date.now() + 60_000).toISOString(),
+        refresh_expires_at: new Date(Date.now() + 60_000).toISOString(),
+      });
+
+    const response = await exchangeOAuthToken(tokenRequest({
+      grant_type: "refresh_token",
+      client_id: "client-test-id",
+      refresh_token: "old-refresh-token",
+      resource,
+      scope: "   ",
+    }));
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid_scope" });
+    expect(fakeDb.run).not.toHaveBeenCalled();
+  });
 });

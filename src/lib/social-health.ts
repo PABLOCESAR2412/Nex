@@ -4,7 +4,7 @@ import { authMiddleware } from "./auth";
 import { ownedBrandId } from "./brands";
 import { BufferApiError, getBufferChannels } from "./buffer";
 import { getDb, getRuntimeEnv } from "./db";
-import { decryptInstagramToken, encryptInstagramToken, instagramRequest } from "./instagram";
+import { decryptInstagramToken, encryptInstagramToken, InstagramApiError, instagramRequest } from "./instagram";
 import type { SocialAccountSummary } from "./social";
 import { getTikTokProfile, TikTokApiError } from "./tiktok";
 import { findTikTokAccount, tikTokAccessToken } from "./tiktok-workflow";
@@ -66,6 +66,7 @@ function parseTimestamp(value: string | null | undefined): number | null {
 
 function isTransientError(error: unknown): boolean {
   if (error instanceof TransientHealthError) return true;
+  if (error instanceof InstagramApiError) return error.isTransient;
   if (error instanceof BufferApiError) {
     return error.code === "unavailable" || error.code === "rate_limit" || error.code === "unknown";
   }

@@ -41,4 +41,11 @@ describe("planSchedule", () => {
     expect(planSchedule(scheduled, { state: "borrador", scheduledAt: null, publishAccountId: null }, now))
       .toMatchObject({ state: "aprobada", publishAccountId: null, scheduleStatus: null });
   });
+
+  it("normalizes offset timestamps to UTC ISO and rejects invalid dates", () => {
+    expect(planSchedule(base, { state: "programada", scheduledAt: "2026-12-07T17:00:00+02:00", publishAccountId: null }, now))
+      .toMatchObject({ state: "programada", scheduledAt: "2026-12-07T15:00:00.000Z" });
+    expect(planSchedule(base, { state: "programada", scheduledAt: "not-a-date", publishAccountId: null }, now))
+      .toEqual({ error: "Añade una fecha y hora válida para programar la pieza." });
+  });
 });

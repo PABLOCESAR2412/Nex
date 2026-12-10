@@ -41,7 +41,7 @@ vi.mock("./db", () => ({
   }),
 }));
 
-import { decryptInstagramToken, graphUrl } from "./instagram";
+import { decryptInstagramToken, graphUrl, InstagramApiError, instagramRequest } from "./instagram";
 import { Route as Connect } from "../routes/api.social.instagram.connect";
 import { Route as Callback } from "../routes/api.social.instagram.callback";
 
@@ -108,5 +108,30 @@ describe("Conexiones de Instagram", () => {
     const result = await callback({ request: callbackRequest(redirect) });
     expect(result.headers.get("location")).toBe("https://nex.example/cuentas?instagram=expired");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("clasifica errores 5xx/429 y redirecciones en instagramRequest", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce(Response.json({ error: { message: "Temp outage" } }, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ error: { message: "Bad token" } }, { status: 400 }))
+      .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location: "https://evil.example" } })));
+
+    await expect(instagramRequest("me", "tok")).rejects.toMatchObject({
+      name: "InstagramApiError",
+      httpStatus: 503,
+      isTransient: true,
+    } satisfies Partial<InstagramApiError>);
+
+    await expect(instagramRequest("me", "tok")).rejects.toMatchObject({
+      name: "InstagramApiError",
+      httpStatus: 400,
+      isTransient: false,
+    } satisfies Partial<InstagramApiError>);
+
+    await expect(instagramRequest("me", "tok")).rejects.toMatchObject({
+      name: "InstagramApiError",
+      httpStatus: 302,
+      isTransient: false,
+    } satisfies Partial<InstagramApiError>);
   });
 });

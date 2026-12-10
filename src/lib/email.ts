@@ -57,20 +57,30 @@ export async function sendPasswordResetEmail(input: {
   </body>
 </html>`;
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from,
-      to: [input.to],
-      subject: "Recupera tu contraseña de Nex",
-      html,
-      text: textParts.join("\n"),
-    }),
-  });
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [input.to],
+        subject: "Recupera tu contraseña de Nex",
+        html,
+        text: textParts.join("\n"),
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
 
-  return { sent: response.ok };
+    if (!response.ok) {
+      console.error(`Resend password reset email failed with status ${response.status}`);
+      return { sent: false };
+    }
+    return { sent: true };
+  } catch (error) {
+    console.error("Resend password reset email request failed:", error instanceof Error ? error.message : String(error));
+    return { sent: false };
+  }
 }

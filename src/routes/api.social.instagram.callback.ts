@@ -43,7 +43,15 @@ export const Route = createFileRoute("/api/social/instagram/callback")({
           form.set("redirect_uri", config.redirectUri);
           form.set("code", code);
 
-          const shortResponse = await fetch("https://api.instagram.com/oauth/access_token", { method: "POST", body: form });
+          const shortResponse = await fetch("https://api.instagram.com/oauth/access_token", {
+            method: "POST",
+            body: form,
+            redirect: "manual",
+            signal: AbortSignal.timeout(8_000),
+          });
+          if (shortResponse.type === "opaqueredirect" || (shortResponse.status >= 300 && shortResponse.status < 400)) {
+            return resultRedirect("token_error", requestOrigin);
+          }
           const payload = await shortResponse.json().catch(() => null) as InstagramEnvelope<TokenResponse> | null;
           const shortToken = payload?.data?.[0] ?? payload;
           if (!shortResponse.ok || !shortToken?.access_token) return resultRedirect("token_error", requestOrigin);
@@ -52,7 +60,10 @@ export const Route = createFileRoute("/api/social/instagram/callback")({
           exchangeUrl.searchParams.set("grant_type", "ig_exchange_token");
           exchangeUrl.searchParams.set("client_secret", config.appSecret);
           exchangeUrl.searchParams.set("access_token", shortToken.access_token);
-          const longResponse = await fetch(exchangeUrl);
+          const longResponse = await fetch(exchangeUrl, { redirect: "manual", signal: AbortSignal.timeout(8_000) });
+          if (longResponse.type === "opaqueredirect" || (longResponse.status >= 300 && longResponse.status < 400)) {
+            return resultRedirect("token_error", requestOrigin);
+          }
           const longToken = await longResponse.json().catch(() => null) as TokenResponse | null;
           if (!longResponse.ok || !longToken?.access_token) return resultRedirect("token_error", requestOrigin);
 
@@ -60,7 +71,12 @@ export const Route = createFileRoute("/api/social/instagram/callback")({
           profileUrl.searchParams.set("fields", "user_id,username");
           const profileResponse = await fetch(profileUrl, {
             headers: { authorization: "Bearer " + longToken.access_token },
+            redirect: "manual",
+            signal: AbortSignal.timeout(8_000),
           });
+          if (profileResponse.type === "opaqueredirect" || (profileResponse.status >= 300 && profileResponse.status < 400)) {
+            return resultRedirect("profile_error", requestOrigin);
+          }
           const profilePayload = await profileResponse.json().catch(() => null) as InstagramEnvelope<ProfileResponse> | null;
           const profile = profilePayload?.data?.[0] ?? profilePayload;
           const externalId = [profile?.user_id, profile?.id, longToken.user_id, shortToken.user_id].find((id) =>
@@ -79,7 +95,7 @@ export const Route = createFileRoute("/api/social/instagram/callback")({
           const accountId = newId();
           const now = Date.now();
           const nowIso = new Date(now).toISOString();
-          const expiresIn = typeof longToken.expires_in === "number" ? longToken.expires_in : 60 * 24 * 60 * 60;
+          const expiresIn = typeof longToken.expires_in === "number" && longToken.expires_in > 0 ? longToken.expires_in : 60 * 24 * 60 * 60;
           const expiresAt = new Date(now + expiresIn * 1000).toISOString();
           const saveResult = await db.prepare(
             "INSERT INTO social_accounts (id, user_id, platform, handle, status, external_account_id, token_ciphertext, token_iv, token_expires_at, brand_id, last_checked_at, last_error, connected_at, updated_at) VALUES (?, ?, 'Instagram', ?, 'conectada', ?, ?, ?, ?, ?, ?, NULL, datetime('now'), datetime('now')) ON CONFLICT(user_id, platform, external_account_id) WHERE external_account_id IS NOT NULL DO UPDATE SET handle = excluded.handle, status = 'conectada', token_ciphertext = excluded.token_ciphertext, token_iv = excluded.token_iv, token_expires_at = excluded.token_expires_at, brand_id = COALESCE(excluded.brand_id, social_accounts.brand_id), last_error = NULL, last_checked_at = excluded.last_checked_at, connected_at = datetime('now'), updated_at = datetime('now') RETURNING id")

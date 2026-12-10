@@ -21,6 +21,7 @@ import { Route as PrivacidadRouteImport } from './routes/privacidad'
 import { Route as TerminosRouteImport } from './routes/terminos'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known.oauth-authorization-server'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
+import { Route as ApiVersionRouteImport } from './routes/api.version'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OauthRegisterRouteImport } from './routes/oauth.register'
 import { Route as OauthRevokeRouteImport } from './routes/oauth.revoke'
@@ -102,6 +103,11 @@ const DotwellKnownOauthAuthorizationServerRoute =
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVersionRoute = ApiVersionRouteImport.update({
+  id: '/api/version',
+  path: '/api/version',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OauthAuthorizeRoute = OauthAuthorizeRouteImport.update({
@@ -233,6 +239,7 @@ export interface FileRoutesByFullPath {
   '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/version': typeof ApiVersionRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
@@ -268,6 +275,7 @@ export interface FileRoutesByTo {
   '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/version': typeof ApiVersionRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
@@ -304,6 +312,7 @@ export interface FileRoutesById {
   '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/mcp': typeof ApiMcpRoute
+  '/api/version': typeof ApiVersionRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
@@ -341,6 +350,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/.well-known/oauth-authorization-server'
     | '/api/mcp'
+    | '/api/version'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/revoke'
@@ -376,6 +386,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/.well-known/oauth-authorization-server'
     | '/api/mcp'
+    | '/api/version'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/revoke'
@@ -411,6 +422,7 @@ export interface FileRouteTypes {
     | '/terminos'
     | '/.well-known/oauth-authorization-server'
     | '/api/mcp'
+    | '/api/version'
     | '/oauth/authorize'
     | '/oauth/register'
     | '/oauth/revoke'
@@ -447,6 +459,7 @@ export interface RootRouteChildren {
   TerminosRoute: typeof TerminosRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   ApiMcpRoute: typeof ApiMcpRoute
+  ApiVersionRoute: typeof ApiVersionRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OauthRegisterRoute: typeof OauthRegisterRoute
   OauthRevokeRoute: typeof OauthRevokeRoute
@@ -554,6 +567,13 @@ declare module '@tanstack/react-router' {
       path: '/api/mcp'
       fullPath: '/api/mcp'
       preLoaderRoute: typeof ApiMcpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/version': {
+      id: '/api/version'
+      path: '/api/version'
+      fullPath: '/api/version'
+      preLoaderRoute: typeof ApiVersionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/oauth/authorize': {
@@ -720,6 +740,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOauthAuthorizationServerRoute:
     DotwellKnownOauthAuthorizationServerRoute,
   ApiMcpRoute: ApiMcpRoute,
+  ApiVersionRoute: ApiVersionRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OauthRegisterRoute: OauthRegisterRoute,
   OauthRevokeRoute: OauthRevokeRoute,

@@ -79,6 +79,7 @@ import { isEmailConfigured, sendPasswordResetEmail } from "./email";
 import {
   generateNumericResetCode,
   generateRecoveryCodes,
+  getCurrentSession,
   getRegistrationStatus,
   normalizeRecoveryCode,
   regenerateAccountRecoveryCodes,
@@ -196,6 +197,20 @@ describe("email helper", () => {
     expect(payload.text).toContain("654321");
     expect(payload.html).toContain("654321");
     expect(payload.html).toContain("https://nex.ec/login?modo=recuperar");
+  });
+
+  it("returns sent: false without throwing on Resend HTTP errors or network failures", async () => {
+    state.env.RESEND_API_KEY = "re_test_key";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("rate limited", { status: 429 })));
+      await expect(sendPasswordResetEmail({ to: "ana@ejemplo.ec", code: "123456" })).resolves.toEqual({ sent: false });
+
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
+      await expect(sendPasswordResetEmail({ to: "ana@ejemplo.ec", code: "123456" })).resolves.toEqual({ sent: false });
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
 
@@ -383,5 +398,37 @@ describe("multi-user registration, update, and recovery flows", () => {
     expect(state.prepared.filter((entry) => entry.sql.includes("INSERT INTO recovery_codes"))).toHaveLength(8);
     expect(state.batch).toHaveBeenCalledTimes(1);
     expect((state.batch.mock.calls[0][0] as unknown[])).toHaveLength(9);
+  });
+
+  it("rejects malformed stored password hashes without throwing", async () => {
+    await expect(verifyPassword("Clave2026", "not-valid-base64!!!:abc")).resolves.toBe(false);
+    await expect(verifyPassword("Clave2026", "onlyonepart")).resolves.toBe(false);
+  });
+
+  it("invalidates sessions with unparseable expires_at and clears cookie", async () => {
+    state.readSessionToken.mockReturnValueOnce("raw-session-token");
+    state.first.mockResolvedValueOnce({
+      id: "sess-hash",
+      user_id: "user-1",
+      expires_at: "not-a-date",
+      email: "ana@estudio.ec",
+      password_change_required: 0,
+    });
+
+    await expect(getCurrentSession()).resolves.toBeNull();
+    expect(state.queries.some((q) => q.includes("DELETE FROM sessions WHERE id = ?"))).toBe(true);
+    expect(state.clearSessionCookie).toHaveBeenCalledTimes(1);
+  });
+
+  it("invalidates unused password reset tokens when updating password", async () => {
+    const currentHash = await hashPassword("Actual2026");
+    state.first.mockResolvedValueOnce({ password_hash: currentHash });
+
+    await updateAccountPassword("user-1", {
+      currentPassword: "Actual2026",
+      newPassword: "NuevaClave2026",
+    });
+
+    expect(state.queries.some((q) => q.includes("UPDATE password_reset_tokens SET used_at = datetime('now')"))).toBe(true);
   });
 });

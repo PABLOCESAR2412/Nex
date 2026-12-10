@@ -131,7 +131,7 @@ async function listInFlightJobs(now: number): Promise<OrphanJob[]> {
       .bind(datePrefix(now - 24 * 60 * 60_000), ORPHAN_LIMIT).all<{ id: string; user_id: string; status: string }>(),
     db.prepare("SELECT id, user_id, status FROM tiktok_upload_jobs WHERE status IN ('creating', 'processing', 'awaiting_user') AND created_at >= ? LIMIT ?")
       .bind(since, ORPHAN_LIMIT).all<{ id: string; user_id: string; status: string }>(),
-    db.prepare(`SELECT j.id, j.user_id, j.status, lower(a.platform) AS platform FROM buffer_publish_jobs j JOIN social_accounts a ON a.id = j.account_id
+    db.prepare(`SELECT j.id, j.user_id, j.status, lower(a.platform) AS platform FROM buffer_publish_jobs j JOIN social_accounts a ON a.id = j.account_id AND a.user_id = j.user_id
         WHERE j.status IN ('creating', 'processing', 'awaiting_user') AND j.created_at >= ? LIMIT ?`)
       .bind(since, ORPHAN_LIMIT).all<{ id: string; user_id: string; status: string; platform: SocialPlatformKey }>(),
   ]);
@@ -164,7 +164,7 @@ async function advanceInFlightJobs(origin: string | null, now: number): Promise<
 async function refreshInstagramMetrics(): Promise<number> {
   const db = getDb();
   const { results } = await db.prepare(`SELECT j.id, j.media_id, a.token_ciphertext, a.token_iv
-      FROM instagram_publish_jobs j JOIN social_accounts a ON a.id = j.account_id
+      FROM instagram_publish_jobs j JOIN social_accounts a ON a.id = j.account_id AND a.user_id = j.user_id
       WHERE j.status = 'published' AND j.media_id IS NOT NULL AND a.status = 'conectada' AND a.token_ciphertext IS NOT NULL AND a.token_iv IS NOT NULL
         AND j.updated_at > datetime('now', '-30 days')
         AND (j.metrics_updated_at IS NULL OR j.metrics_updated_at < datetime('now', '-6 hours'))

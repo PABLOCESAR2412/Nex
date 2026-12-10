@@ -5,6 +5,7 @@ import { beforeEach, vi } from "vitest";
 import { routeTree } from "./routeTree.gen";
 import { SessionShellSkeleton } from "./components/loading-skeletons";
 import { resetBrandCache } from "./components/brand-context";
+import { UpdateScreen } from "./components/update-screen";
 import {
   meFn,
   registrationOpenFn,
@@ -452,15 +453,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.1.3 below the user profile and opens the changelog dialog on click", async () => {
+  it("shows app version v0.2.3 below the user profile and opens the changelog dialog on click", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.1.3" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.2.3" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.1.3");
+    expect(versionButton).toHaveTextContent("v0.2.3");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.1.3").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getAllByText("v0.2.3").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Auditoría integral de seguridad y calidad, y pantalla 3D de actualización automática.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.1.3")).toBeInTheDocument();
     expect(within(dialog).getByText("Asignación correcta de perfil al conectar o reconectar cuentas sociales.")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.2")).toBeInTheDocument();
     expect(within(dialog).getByText("Corrección de compatibilidad en Cloudflare Workers para la conexión OAuth de TikTok.")).toBeInTheDocument();
@@ -473,5 +476,60 @@ describe("Nex views smoke", () => {
 
     fireEvent.click(within(dialog).getAllByRole("button", { name: "Cerrar" })[0]);
     expect(screen.queryByRole("dialog", { name: "Novedades de Nex" })).not.toBeInTheDocument();
+  });
+  it("restores focus when closing a dialog and keeps select elements in the focus trap", async () => {
+    renderRoute("/");
+    const mcpButton = await screen.findByRole("button", { name: "Administrar conexiones MCP" });
+    mcpButton.focus();
+    fireEvent.click(mcpButton);
+
+    const dialog = await screen.findByRole("dialog", { name: "Conexiones MCP" });
+    const select = within(dialog).getByLabelText("Cliente o harness");
+    select.focus();
+    expect(document.activeElement).toBe(select);
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Conexiones MCP" })).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(mcpButton);
+  });
+  it("clears stale content errors when switching profiles on home", async () => {
+    vi.mocked(listBrandsFn).mockResolvedValue([
+      { id: "brand-1", name: "Estudio Norte", description: null, color: null, archived_at: null, created_at: "2026-12-01 10:00:00", content_count: 0, account_count: 0 },
+    ]);
+    vi.mocked(listContentFn)
+      .mockRejectedValueOnce(new Error("Fallo temporal"))
+      .mockResolvedValueOnce([]);
+
+    renderRoute("/");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Fallo temporal");
+
+    fireEvent.click(screen.getByRole("button", { name: "Entrar al perfil" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+  it("filters out unsafe metric permalinks on home while preserving https links", async () => {
+    vi.mocked(getPublishOverviewFn).mockResolvedValue({
+      attention: [],
+      awaiting: [],
+      metrics: [
+        { content_id: "m-bad", title: "Unsafe Reel", like_count: 1, comments_count: 0, permalink: "javascript:alert(1)", metrics_updated_at: "2026-12-10T00:00:00Z" },
+        { content_id: "m-good", title: "Safe Reel", like_count: 5, comments_count: 2, permalink: "https://www.instagram.com/reel/abc/", metrics_updated_at: "2026-12-10T00:00:00Z" },
+      ],
+    });
+
+    renderRoute("/");
+    expect(await screen.findByText("Unsafe Reel")).toBeInTheDocument();
+    expect(screen.getByText("Safe Reel")).toBeInTheDocument();
+    const links = screen.getAllByRole("link", { name: "Ver Reel" });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute("href", "https://www.instagram.com/reel/abc/");
+  });
+  it("renders the 3D update screen with Nex branding and target version", () => {
+    const { container } = render(<UpdateScreen nextVersion="0.2.4" />);
+    const status = screen.getByRole("status", { name: "Actualizando Nex" });
+    expect(status).toHaveTextContent("Nex");
+    expect(status).toHaveTextContent("Actualizando…");
+    expect(status).toHaveTextContent("Aplicando la versión v0.2.4");
+    expect(container.querySelector(".update-3d-stage")).toBeInTheDocument();
+    expect(container.querySelectorAll(".update-3d-ring")).toHaveLength(3);
   });
 });

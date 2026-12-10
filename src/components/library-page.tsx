@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useBrands } from "./brand-context";
 import { Icon, PageIntro, StudioShell } from "./studio-shell";
 import { SkeletonRows } from "./loading-skeletons";
@@ -113,6 +113,14 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
   const [tiktokCaption, setTikTokCaption] = useState<string | null>(null);
   const [versions, setVersions] = useState<ContentVersion[] | null>(null);
   const [loadingVersions, setLoadingVersions] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const effectiveBrandId = brandId || null;
   const validAccounts = accounts.filter((account) => {
@@ -245,15 +253,17 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
       let result = await requestPublication(knownJob
         ? { action: "check", jobId: knownJob }
         : { action: "start", contentId: item.id, accountId: account.id });
+      if (!mountedRef.current) return;
       const jobId = result.jobId!;
       setPublicationJobs((jobs) => ({ ...jobs, [account.id]: jobId }));
 
       const maxChecks = 24;
       for (let attempt = 0; attempt <= maxChecks; attempt++) {
+        if (!mountedRef.current) return;
         if (result.status === "published") {
           setState("publicada");
           await onChanged();
-          setMessage(`Video publicado para ${destination}.`);
+          if (mountedRef.current) setMessage(`Video publicado para ${destination}.`);
           return;
         }
         if (result.status === "awaiting_user") {
@@ -268,13 +278,14 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
         if (attempt === maxChecks) break;
         setMessage(`${provider} está procesando el video…`);
         await new Promise((resolve) => setTimeout(resolve, tiktokInbox ? 4000 : 2500));
+        if (!mountedRef.current) return;
         result = await requestPublication({ action: "check", jobId });
       }
-      setMessage(`El video sigue procesándose en ${provider}. Puedes consultar su estado.`);
+      if (mountedRef.current) setMessage(`El video sigue procesándose en ${provider}. Puedes consultar su estado.`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "No se pudo enviar el video.");
+      if (mountedRef.current) setMessage(error instanceof Error ? error.message : "No se pudo enviar el video.");
     } finally {
-      setPublishing(false);
+      if (mountedRef.current) setPublishing(false);
     }
   }
 
@@ -444,6 +455,7 @@ function LibraryContent() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
     setExpandedId(null);
     listContentFn(activeBrandId ? { data: { brandId: activeBrandId } } : undefined)
       .then((result) => { if (!cancelled) setItems(result); })
@@ -538,7 +550,7 @@ function LibraryContent() {
       note={activeBrand ? activeBrand.name : "Centro de control"}
     />
     {!loading && scopedAccountsCount === 0 && (
-      <p className="content-feedback">Conecta Instagram o TikTok desde <a href="/cuentas">Cuentas</a> para enviar tus videos.</p>
+      <p className="content-feedback">Conecta Instagram o TikTok desde <Link to="/cuentas">Cuentas</Link> para enviar tus videos.</p>
     )}
     {error && <p className="prototype-notice" role="alert">{error}</p>}
     <form className={`library-toolbar${requiresBrandSelection ? " library-toolbar-with-brand" : ""}`} onSubmit={handleCreate}>

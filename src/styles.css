@@ -1922,3 +1922,172 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
   border-color: rgb(40 94 56 / 24%);
   color: var(--sage-300);
 }
+
+.update-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 42%, rgb(46 92 62 / 36%), transparent 56%),
+    rgb(10 18 13 / 92%);
+  backdrop-filter: blur(12px);
+}
+
+.update-card {
+  width: min(360px, 100%);
+  padding: 34px 28px 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: linear-gradient(160deg, rgb(20 34 25 / 96%), rgb(12 21 16 / 98%));
+  box-shadow: 0 28px 70px rgb(0 0 0 / 50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.update-3d-stage {
+  position: relative;
+  width: 124px;
+  height: 124px;
+  margin-bottom: 22px;
+  display: grid;
+  place-items: center;
+  perspective: 680px;
+  transform-style: preserve-3d;
+}
+
+.update-3d-glow {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(169 192 148 / 38%), rgb(46 92 62 / 14%) 58%, transparent 74%);
+  filter: blur(8px);
+  animation: updateGlowPulse 2.4s ease-in-out infinite;
+}
+
+.update-3d-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgb(197 214 178 / 48%);
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.update-3d-ring-outer {
+  inset: 4px;
+  border-color: rgb(169 192 148 / 68%);
+  border-top-color: var(--ivory);
+  animation: updateOrbitOuter 3.2s linear infinite;
+}
+
+.update-3d-ring-mid {
+  inset: 16px;
+  border-color: rgb(197 214 178 / 45%);
+  border-right-color: var(--sage-300);
+  animation: updateOrbitMid 2.6s linear infinite;
+}
+
+.update-3d-ring-inner {
+  inset: 28px;
+  border-color: rgb(169 192 148 / 55%);
+  border-bottom-color: var(--ivory);
+  animation: updateOrbitInner 2.1s linear infinite;
+}
+
+.update-3d-core {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #274431, #132218);
+  border: 1px solid rgb(197 214 178 / 46%);
+  box-shadow: 0 0 26px rgb(169 192 148 / 34%);
+  animation: updateCoreFloat 2.8s ease-in-out infinite;
+}
+
+.update-core-mark {
+  width: 24px;
+  height: 24px;
+}
+
+.update-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ivory);
+  font: 25px/1 Georgia, "Times New Roman", serif;
+  letter-spacing: -.03em;
+  margin-bottom: 10px;
+}
+
+.update-title {
+  margin: 0;
+  color: var(--ivory);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.update-subtitle {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@keyframes updateOrbitOuter {
+  0% { transform: rotateX(62deg) rotateY(14deg) rotateZ(0deg); }
+  100% { transform: rotateX(62deg) rotateY(14deg) rotateZ(360deg); }
+}
+
+@keyframes updateOrbitMid {
+  0% { transform: rotateX(-54deg) rotateY(32deg) rotateZ(360deg); }
+  100% { transform: rotateX(-54deg) rotateY(32deg) rotateZ(0deg); }
+}
+
+@keyframes updateOrbitInner {
+  0% { transform: rotateX(34deg) rotateY(-64deg) rotateZ(0deg); }
+  100% { transform: rotateX(34deg) rotateY(-64deg) rotateZ(360deg); }
+}
+
+@keyframes updateCoreFloat {
+  0%, 100% { transform: translateY(0) rotateY(0deg); }
+  50% { transform: translateY(-3px) rotateY(18deg); }
+}
+
+@keyframes updateGlowPulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.95); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+:root[data-theme="light"] .update-overlay {
+  background:
+    radial-gradient(circle at 50% 42%, rgb(169 192 148 / 28%), transparent 56%),
+    rgb(238 244 237 / 92%);
+}
+
+:root[data-theme="light"] .update-card {
+  background: linear-gradient(160deg, #ffffff, #f2f7f1);
+  box-shadow: 0 24px 60px rgb(19 43 27 / 18%);
+}
+
+:root[data-theme="light"] .update-3d-core {
+  background: linear-gradient(145deg, #274431, #193122);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-3d-glow,
+  .update-3d-ring-outer,
+  .update-3d-ring-mid,
+  .update-3d-ring-inner,
+  .update-3d-core {
+    animation: none;
+  }
+}

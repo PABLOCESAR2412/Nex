@@ -15,13 +15,17 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 function useDialogFocusTrap(dialogRef: RefObject<HTMLElement | null>, onClose: () => void) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = dialogRef.current;
-    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])") ?? []);
+    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>("button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex='-1'])") ?? []);
     focusable()[0]?.focus();
     function keepFocus(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -38,8 +42,11 @@ function useDialogFocusTrap(dialogRef: RefObject<HTMLElement | null>, onClose: (
       }
     }
     document.addEventListener("keydown", keepFocus);
-    return () => document.removeEventListener("keydown", keepFocus);
-  }, [dialogRef, onClose]);
+    return () => {
+      document.removeEventListener("keydown", keepFocus);
+      previousFocus?.focus();
+    };
+  }, [dialogRef]);
 }
 
 type ViewKey = "inicio" | "calendario" | "biblioteca" | "cuentas" | "despliegues" | "ajustes";
@@ -94,6 +101,13 @@ function McpConnectionDialog({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [endpointCopied, setEndpointCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+  const endpointTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    if (endpointTimerRef.current !== null) window.clearTimeout(endpointTimerRef.current);
+  }, []);
 
   async function refresh() {
     const [legacyTokens, grants] = await Promise.all([listMcpTokensFn(), listMcpOAuthGrantsFn()]);
@@ -158,7 +172,8 @@ function McpConnectionDialog({ onClose }: { onClose: () => void }) {
     try {
       await navigator.clipboard.writeText(installLink);
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setError("No se pudo copiar el enlace de instalación.");
     }
@@ -168,7 +183,8 @@ function McpConnectionDialog({ onClose }: { onClose: () => void }) {
     try {
       await navigator.clipboard.writeText(mcpUrl);
       setEndpointCopied(true);
-      window.setTimeout(() => setEndpointCopied(false), 2000);
+      if (endpointTimerRef.current !== null) window.clearTimeout(endpointTimerRef.current);
+      endpointTimerRef.current = window.setTimeout(() => setEndpointCopied(false), 2000);
     } catch {
       setError("No se pudo copiar la dirección MCP.");
     }

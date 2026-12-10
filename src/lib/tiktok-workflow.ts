@@ -205,8 +205,8 @@ export const handleTikTokUploadRequest = createServerOnlyFn(async (request: Requ
 
     try {
       const result = await initializeTikTokUpload(token, `${publicAppUrl}/api/social/tiktok/media/${mediaToken}`);
-      const saved = await db.prepare("UPDATE tiktok_upload_jobs SET status = 'processing', publish_id = ? WHERE id = ? AND status = 'creating'")
-        .bind(result.publish_id, job.id).run();
+      const saved = await db.prepare("UPDATE tiktok_upload_jobs SET status = 'processing', publish_id = ? WHERE id = ? AND user_id = ? AND status = 'creating'")
+        .bind(result.publish_id, job.id, userId).run();
       if (saved.meta.changes) return jobResponse({ ...job, status: "processing" }, 202);
       return jobResponse(await existing() ?? { ...job, status: "needs_review" });
     } catch (error) {
@@ -214,8 +214,8 @@ export const handleTikTokUploadRequest = createServerOnlyFn(async (request: Requ
       const status = rejected ? "failed" : "needs_review";
       const message = rejected ? error.message : "TikTok no confirmó el envío. Revisa su bandeja antes de volver a enviar el video.";
       await db.prepare(`UPDATE tiktok_upload_jobs SET status = ?, error = ?,
-          media_hash = CASE WHEN ? = 'failed' THEN NULL ELSE media_hash END WHERE id = ? AND status = 'creating'`)
-        .bind(status, message, status, job.id).run();
+          media_hash = CASE WHEN ? = 'failed' THEN NULL ELSE media_hash END WHERE id = ? AND user_id = ? AND status = 'creating'`)
+        .bind(status, message, status, job.id, userId).run();
       return jobResponse({ ...job, status, error: message });
     }
   }
@@ -226,8 +226,8 @@ export const handleTikTokUploadRequest = createServerOnlyFn(async (request: Requ
     if (!job) return failure("No se encontró el envío a TikTok.", 404);
     if (job.status === "creating" && job.created_at < after(-120_000).replace("T", " ").slice(0, 19)) {
       const error = "TikTok no confirmó el envío. Revisa su bandeja antes de volver a enviar el video.";
-      const updated = await db.prepare("UPDATE tiktok_upload_jobs SET status = 'needs_review', error = ? WHERE id = ? AND status = 'creating'")
-        .bind(error, job.id).run();
+      const updated = await db.prepare("UPDATE tiktok_upload_jobs SET status = 'needs_review', error = ? WHERE id = ? AND user_id = ? AND status = 'creating'")
+        .bind(error, job.id, userId).run();
       if (updated.meta.changes) return jobResponse({ ...job, status: "needs_review", error });
       return jobResponse(await findJob() ?? job);
     }
@@ -246,8 +246,8 @@ export const handleTikTokUploadRequest = createServerOnlyFn(async (request: Requ
         WHERE id = ? AND user_id = ? AND status = ?`).bind(status, mediaId, error, job.id, userId, job.status);
     const changed = status === "published"
       ? (await db.batch([update, db.prepare(`UPDATE content_items SET state = 'publicada', scheduled_at = NULL, updated_at = datetime('now')
-          WHERE id = ? AND user_id = ? AND EXISTS (SELECT 1 FROM tiktok_upload_jobs WHERE id = ? AND status = 'published')`)
-        .bind(job.content_id, userId, job.id)]))[0]
+          WHERE id = ? AND user_id = ? AND EXISTS (SELECT 1 FROM tiktok_upload_jobs WHERE id = ? AND user_id = ? AND status = 'published')`)
+        .bind(job.content_id, userId, job.id, userId)]))[0]
       : await update.run();
     if (!changed.meta.changes) return jobResponse(await findJob() ?? job);
     return jobResponse({ ...job, status, error, media_id: mediaId });

@@ -4,6 +4,7 @@ import { getAssets, getDb } from "../lib/db";
 import { sha256Hex } from "../lib/instagram";
 
 const serveMedia = createServerOnlyFn(async (request: Request, token: string) => {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) return new Response("Not found", { status: 404 });
   const tokenHash = await sha256Hex(token);
   const grant = await getDb()
     .prepare(`SELECT COALESCE(g.asset_key, c.asset_key) AS asset_key,

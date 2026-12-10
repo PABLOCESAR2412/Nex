@@ -409,4 +409,33 @@ describe("social health verification and token refresh", () => {
       token_iv: encrypted.iv,
     }, NOW)).rejects.toThrow("Invalid OAuth access token");
   });
+
+  it("verifySocialAccount keeps Instagram account connected on transient 5xx/429 error", async () => {
+    const encrypted = await encryptInstagramToken("ig-valid-token");
+    fixtures.accounts.set("ig-transient", {
+      id: "ig-transient",
+      user_id: "user-1",
+      platform: "Instagram",
+      provider: "nex",
+      handle: "@creador",
+      status: "conectada",
+      external_account_id: "17841400000000099",
+      buffer_organization_id: null,
+      token_ciphertext: encrypted.ciphertext,
+      token_iv: encrypted.iv,
+      token_expires_at: new Date(NOW + 30 * DAY_MS).toISOString(),
+      connected_at: new Date(NOW - 5 * DAY_MS).toISOString(),
+      updated_at: new Date(NOW - 5 * DAY_MS).toISOString(),
+      last_checked_at: null,
+      last_error: null,
+    });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(
+      Response.json({ error: { message: "Instagram temporarily unavailable" } }, { status: 503 }),
+    ));
+
+    const verified = await verifySocialAccount("user-1", "ig-transient", NOW);
+    expect(verified.status).toBe("conectada");
+    expect(verified.last_error).toBe("Instagram temporarily unavailable");
+    expect(fixtures.accounts.get("ig-transient")?.status).toBe("conectada");
+  });
 });

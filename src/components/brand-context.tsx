@@ -116,10 +116,11 @@ export function BrandProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshBrands = useCallback(async () => {
+    const requestUserId = userId;
+    if (!requestUserId) return;
     const request = listBrandsFn()
       .then((list) => {
-        cachedUserId = userId;
-        cachedBrands = list;
+        if (cachedUserId === requestUserId) cachedBrands = list;
         return list;
       })
       .catch((error) => {
@@ -128,6 +129,7 @@ export function BrandProvider({ children }: { children: ReactNode }) {
       });
     cachedRequest = request;
     const list = await request;
+    if (cachedUserId !== requestUserId) return;
     setBrands(list);
     setLoading(false);
     setActiveBrandIdState((current) => {

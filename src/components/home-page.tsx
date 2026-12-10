@@ -16,6 +16,16 @@ const stateLabels: Record<ContentState, string> = {
   publicada: "Publicada",
 };
 
+function safeExternalUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function dayKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
@@ -46,6 +56,7 @@ function HomeContent() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
     listContentFn(activeBrandId ? { data: { brandId: activeBrandId } } : undefined)
       .then((result) => { if (!cancelled) setItems(result); })
       .catch((e) => { if (!cancelled) setError(e instanceof Error ? e.message : "No se pudo cargar tu estudio."); })
@@ -298,15 +309,18 @@ function HomeContent() {
       <section className="page-section" aria-label="Métricas recientes de Instagram">
         <div className="page-section-heading"><div><h2>Rendimiento reciente</h2><p>Métricas reales actualizadas desde Instagram.</p></div></div>
         <ul className="schedule-list">
-          {visibleOverview.metrics.map((metric) => (
-            <li className="schedule-row" key={metric.content_id}>
-              <div className="schedule-title">
-                <strong>{metric.title}</strong>
-                <small>{metric.like_count ?? 0} me gusta · {metric.comments_count ?? 0} comentarios</small>
-              </div>
-              {metric.permalink && <a className="quiet-button" href={metric.permalink} target="_blank" rel="noreferrer">Ver Reel</a>}
-            </li>
-          ))}
+          {visibleOverview.metrics.map((metric) => {
+            const safePermalink = safeExternalUrl(metric.permalink);
+            return (
+              <li className="schedule-row" key={metric.content_id}>
+                <div className="schedule-title">
+                  <strong>{metric.title}</strong>
+                  <small>{metric.like_count ?? 0} me gusta · {metric.comments_count ?? 0} comentarios</small>
+                </div>
+                {safePermalink && <a className="quiet-button" href={safePermalink} target="_blank" rel="noreferrer">Ver Reel</a>}
+              </li>
+            );
+          })}
         </ul>
       </section>
     )}

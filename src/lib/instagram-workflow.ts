@@ -46,12 +46,12 @@ function fail(message: string, status = 400) {
   return Response.json({ error: message }, { status });
 }
 
-async function existingJob(contentId: string, accountId: string) {
+async function existingJob(userId: string, contentId: string, accountId: string) {
   const job = await getDb().prepare(`SELECT id, status, media_id FROM instagram_publish_jobs
-    WHERE content_id = ? AND account_id = ?
+    WHERE user_id = ? AND content_id = ? AND account_id = ?
     AND status IN ('creating', 'processing', 'publishing', 'published', 'needs_review')
     ORDER BY CASE status WHEN 'needs_review' THEN 0 WHEN 'published' THEN 1 ELSE 2 END, created_at DESC LIMIT 1`)
-    .bind(contentId, accountId)
+    .bind(userId, contentId, accountId)
     .first<{ id: string; status: string; media_id: string | null }>();
   if (!job) return null;
   if (job.status === "needs_review") return fail("Revisa en Instagram si esta pieza se publicó antes de volver a intentarlo.", 409);
@@ -80,14 +80,14 @@ async function reserveJob(userId: string, content: ContentRow, account: Instagra
           AND j.status IN ('published', 'needs_review')
         )`).bind(jobId, content.id, userId, content.asset_key, account.id, account.token_ciphertext),
       db.prepare(`INSERT INTO instagram_media_grants (token_hash, user_id, content_id, expires_at, job_id, asset_key, asset_content_type)
-        SELECT ?, user_id, content_id, ?, id, ?, ? FROM instagram_publish_jobs WHERE id = ?`)
-        .bind(tokenHash, grantExpiry, content.asset_key, content.asset_content_type, jobId),
+        SELECT ?, user_id, content_id, ?, id, ?, ? FROM instagram_publish_jobs WHERE id = ? AND user_id = ?`)
+        .bind(tokenHash, grantExpiry, content.asset_key, content.asset_content_type, jobId, userId),
     ]);
     if (!created.meta.changes) {
-      return { response: await existingJob(content.id, account.id) ?? fail("La pieza o la cuenta cambió. Revisa los datos e inténtalo de nuevo.", 409) };
+      return { response: await existingJob(userId, content.id, account.id) ?? fail("La pieza o la cuenta cambió. Revisa los datos e inténtalo de nuevo.", 409) };
     }
   } catch {
-    return { response: await existingJob(content.id, account.id) ?? fail("No se pudo iniciar la publicación.", 500) };
+    return { response: await existingJob(userId, content.id, account.id) ?? fail("No se pudo iniciar la publicación.", 500) };
   }
   return { jobId, grantToken, tokenHash };
 }
@@ -104,7 +104,7 @@ async function startPublish(userId: string, input: { contentId: string; accountI
   ]);
   if (!content) return fail("No se encontró la pieza.", 404);
   if (!account?.token_ciphertext || !account.token_iv || !account.external_account_id) return fail("Vuelve a conectar la cuenta de Instagram.", 409);
-  const existing = await existingJob(content.id, account.id);
+  const existing = await existingJob(userId, content.id, account.id);
   if (existing) return existing;
   // A scheduled piece was approved when it was scheduled for this exact account.
   const scheduledHere = content.state === "programada" && content.publish_account_id === account.id;
@@ -136,7 +136,7 @@ async function startPublish(userId: string, input: { contentId: string; accountI
     await db.prepare("UPDATE instagram_publish_jobs SET status = 'failed', error = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ? AND status = 'creating'")
       .bind(error instanceof Error ? error.message.slice(0, 500) : "No se pudo crear el video en Instagram.", jobId, userId)
       .run();
-    await db.prepare("DELETE FROM instagram_media_grants WHERE token_hash = ?").bind(tokenHash).run();
+    await db.prepare("DELETE FROM instagram_media_grants WHERE token_hash = ? AND user_id = ?").bind(tokenHash, userId).run();
     return fail(error instanceof Error ? error.message : "No se pudo crear el video en Instagram.", 502);
   }
 }
@@ -147,10 +147,10 @@ async function closeStaleJob(job: PublishJobRow) {
   const db = getDb();
   const [changed] = await db.batch([
     db.prepare(`UPDATE instagram_publish_jobs SET status = ?, error = ?, updated_at = datetime('now')
-      WHERE id = ? AND status = ?`).bind(outcome.status, outcome.message, job.id, job.status),
-    db.prepare(`DELETE FROM instagram_media_grants WHERE job_id = ? AND EXISTS (
-      SELECT 1 FROM instagram_publish_jobs WHERE id = ? AND status = ?
-    )`).bind(job.id, job.id, outcome.status),
+      WHERE id = ? AND user_id = ? AND status = ?`).bind(outcome.status, outcome.message, job.id, job.user_id, job.status),
+    db.prepare(`DELETE FROM instagram_media_grants WHERE job_id = ? AND user_id = ? AND EXISTS (
+      SELECT 1 FROM instagram_publish_jobs WHERE id = ? AND user_id = ? AND status = ?
+    )`).bind(job.id, job.user_id, job.id, job.user_id, outcome.status),
   ]);
   return changed.meta.changes ? Response.json({ jobId: job.id, status: outcome.status, error: outcome.message }) : null;
 }
@@ -173,7 +173,7 @@ async function finishPublish(userId: string, job: PublishJobRow, token: string) 
         .bind(published.id, job.id, userId),
       db.prepare("UPDATE content_items SET state = 'publicada', scheduled_at = NULL, updated_at = datetime('now') WHERE id = ? AND user_id = ?")
         .bind(job.content_id, userId),
-      db.prepare("DELETE FROM instagram_media_grants WHERE job_id = ?").bind(job.id),
+      db.prepare("DELETE FROM instagram_media_grants WHERE job_id = ? AND user_id = ?").bind(job.id, userId),
     ]);
     return Response.json({ jobId: job.id, status: "published", mediaId: published.id });
   } catch {
@@ -181,7 +181,7 @@ async function finishPublish(userId: string, job: PublishJobRow, token: string) 
     await db.prepare("UPDATE instagram_publish_jobs SET status = 'needs_review', error = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ? AND status = 'publishing'")
       .bind(message, job.id, userId)
       .run();
-    await db.prepare("DELETE FROM instagram_media_grants WHERE job_id = ?").bind(job.id).run();
+    await db.prepare("DELETE FROM instagram_media_grants WHERE job_id = ? AND user_id = ?").bind(job.id, userId).run();
     return Response.json({ jobId: job.id, status: "needs_review", error: message }, { status: 502 });
   }
 }
@@ -217,10 +217,10 @@ async function checkPublish(userId: string, jobId: string) {
   const containerStatus = container.status_code?.toUpperCase();
   if (containerStatus === "ERROR" || containerStatus === "EXPIRED") {
     const message = container.status || "Instagram no pudo procesar el video.";
-    await db.prepare("UPDATE instagram_publish_jobs SET status = 'failed', error = ?, updated_at = datetime('now') WHERE id = ? AND status = 'processing'")
-      .bind(message.slice(0, 500), job.id)
+    await db.prepare("UPDATE instagram_publish_jobs SET status = 'failed', error = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ? AND status = 'processing'")
+      .bind(message.slice(0, 500), job.id, userId)
       .run();
-    await db.prepare("DELETE FROM instagram_media_grants WHERE job_id = ?").bind(job.id).run();
+    await db.prepare("DELETE FROM instagram_media_grants WHERE job_id = ? AND user_id = ?").bind(job.id, userId).run();
     return Response.json({ jobId: job.id, status: "failed", error: message });
   }
   if (containerStatus !== "FINISHED") {

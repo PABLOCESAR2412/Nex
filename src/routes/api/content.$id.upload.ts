@@ -172,9 +172,6 @@ export const Route = createFileRoute("/api/content/$id/upload")({
         if (!session) return jsonError("Inicia sesión para subir archivos.", 401);
 
         const url = new URL(request.url);
-        if (request.method === "POST" && !["start", "complete", "abort"].includes(url.searchParams.get("action") ?? "")) {
-          return jsonError("Acción de carga desconocida.", 400);
-        }
         const uploadId = url.searchParams.get("uploadId");
         const partNumber = Number(url.searchParams.get("partNumber"));
         if (url.searchParams.get("action") !== "part" || !uploadId || !Number.isInteger(partNumber) || partNumber < 1 || !request.body) {

@@ -30,9 +30,15 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  const [saltB64, hashB64] = stored.split(":");
-  if (!saltB64 || !hashB64) return false;
-  const salt = new Uint8Array(b64ToBuf(saltB64));
+  const parts = stored.split(":");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
+  const [saltB64, hashB64] = parts;
+  let salt: Uint8Array<ArrayBuffer>;
+  try {
+    salt = new Uint8Array(b64ToBuf(saltB64));
+  } catch {
+    return false;
+  }
   const keyMaterial = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(password),

@@ -285,7 +285,7 @@ export async function beginOAuthAuthorization(request: Request) {
     }
     const db = getDb();
     const pending = await db.prepare(
-      "SELECT id, client_name, scope FROM mcp_oauth_requests WHERE id = ? AND user_id = ? AND completed_at IS NULL AND expires_at > ?",
+      "SELECT r.id, r.client_name, r.scope FROM mcp_oauth_requests r JOIN mcp_oauth_clients cl ON cl.client_id = r.client_id WHERE r.id = ? AND r.user_id = ? AND r.completed_at IS NULL AND r.expires_at > ? AND cl.revoked_at IS NULL",
     ).bind(resumeId, session.userId, new Date().toISOString()).first<{ id: string; client_name: string; scope: string }>();
     if (!pending) {
       return new Response("La solicitud expiró o ya fue utilizada. Inicia la conexión nuevamente.", { status: 400, headers: noStoreHeaders() });
@@ -382,7 +382,7 @@ export async function completeOAuthAuthorization(request: Request) {
   const db = getDb();
   const now = new Date().toISOString();
   const tx = await db.prepare(
-    "SELECT id, user_id, client_id, client_name, redirect_uri, state, code_challenge, scope, resource, expires_at FROM mcp_oauth_requests WHERE id = ? AND user_id = ? AND completed_at IS NULL AND expires_at > ?",
+    "SELECT r.id, r.user_id, r.client_id, r.client_name, r.redirect_uri, r.state, r.code_challenge, r.scope, r.resource, r.expires_at FROM mcp_oauth_requests r JOIN mcp_oauth_clients cl ON cl.client_id = r.client_id WHERE r.id = ? AND r.user_id = ? AND r.completed_at IS NULL AND r.expires_at > ? AND cl.revoked_at IS NULL",
   ).bind(requestId, session.userId, now).first<{
     id: string; user_id: string; client_id: string; client_name: string; redirect_uri: string;
     state: string; code_challenge: string; scope: string; resource: string; expires_at: string;
@@ -426,7 +426,7 @@ function tokenResponse(input: { accessToken: string; refreshToken: string; scope
 
 export async function exchangeOAuthToken(request: Request) {
   const form = await readForm(request);
-  if (!form) return oauthError("invalid_request", "El cuerpo del token excede el tamaño permitido.");
+  if (!form) return oauthError("invalid_request", "La solicitud debe usar application/x-www-form-urlencoded y no exceder el tamaño permitido.");
   const grantType = form.get("grant_type");
   const clientId = form.get("client_id") ?? "";
   const resource = form.get("resource") ?? "";
@@ -476,7 +476,7 @@ export async function exchangeOAuthToken(request: Request) {
     if (results[0]?.meta.changes !== 1 || results[1]?.meta.changes !== 1) {
       return oauthError("invalid_grant", "El código de autorización ya fue utilizado.");
     }
-    return tokenResponse({ accessToken, refreshToken, scopes: authorizationCode.scope.split(" "), resource });
+    return tokenResponse({ accessToken, refreshToken, scopes: parseRequestedScopes(authorizationCode.scope), resource });
   }
 
   if (grantType === "refresh_token") {
@@ -492,7 +492,15 @@ export async function exchangeOAuthToken(request: Request) {
     let scopes: McpOAuthScope[];
     try {
       const currentScopes = parseRequestedScopes(grant.scopes);
-      scopes = form.has("scope") ? parseRequestedScopes(form.get("scope")) : currentScopes;
+      if (form.has("scope")) {
+        const requestedScope = form.get("scope");
+        if (!requestedScope || !requestedScope.trim()) {
+          return oauthError("invalid_scope", "El scope solicitado no es válido.");
+        }
+        scopes = parseRequestedScopes(requestedScope);
+      } else {
+        scopes = currentScopes;
+      }
       if (scopes.some((scope) => !currentScopes.includes(scope))) return oauthError("invalid_scope", "No se pueden ampliar los permisos de una sesión existente.");
     } catch {
       return oauthError("invalid_scope", "El scope solicitado no es válido.");
@@ -558,7 +566,7 @@ export async function resolveMcpAccessToken(token: string, origin: string): Prom
 
   const now = new Date().toISOString();
   const grant = await db.prepare(
-    "SELECT g.id, g.user_id, u.email, g.client_id, g.scopes, g.access_expires_at FROM mcp_oauth_grants g JOIN users u ON u.id = g.user_id WHERE g.access_token_hash = ? AND g.resource = ? AND g.revoked_at IS NULL AND g.access_expires_at > ?",
+    "SELECT g.id, g.user_id, u.email, g.client_id, g.scopes, g.access_expires_at FROM mcp_oauth_grants g JOIN users u ON u.id = g.user_id JOIN mcp_oauth_clients cl ON cl.client_id = g.client_id WHERE g.access_token_hash = ? AND g.resource = ? AND g.revoked_at IS NULL AND g.access_expires_at > ? AND cl.revoked_at IS NULL",
   ).bind(tokenHash, resource, now).first<{
     id: string; user_id: string; email: string; client_id: string; scopes: string; access_expires_at: string;
   }>();

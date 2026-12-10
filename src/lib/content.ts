@@ -1,7 +1,7 @@
 // src/lib/content.ts
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { getAssets, getDb, newId } from "./db";
+import { getAssets, getDb, getRuntimeEnv, newId } from "./db";
 import { authMiddleware } from "./auth";
 import { brandTargetError, ownedBrandId } from "./brands";
 import { planSchedule, type ScheduleCurrent } from "./content-schedule";
@@ -125,9 +125,11 @@ export const updateContentFn = createServerFn({ method: "POST" })
       if (!current.asset_key || !["video/mp4", "video/quicktime", "video/webm"].includes(current.asset_content_type ?? "")) {
         throw new Error("Adjunta un video antes de programar su publicación automática.");
       }
+      const { BUFFER_API_KEY, BUFFER_ORGANIZATION_ID } = getRuntimeEnv();
+      const bufferOrgId = BUFFER_API_KEY?.trim() ? BUFFER_ORGANIZATION_ID?.trim() || null : null;
       const account = await db
-        .prepare("SELECT id FROM social_accounts WHERE id = ? AND user_id = ? AND status = 'conectada' AND platform IN ('Instagram', 'TikTok')")
-        .bind(plan.publishAccountId, userId)
+        .prepare("SELECT id FROM social_accounts WHERE id = ? AND user_id = ? AND status = 'conectada' AND platform IN ('Instagram', 'TikTok') AND (provider = 'nex' OR (? IS NOT NULL AND buffer_organization_id = ?))")
+        .bind(plan.publishAccountId, userId, bufferOrgId, bufferOrgId)
         .first();
       if (!account) throw new Error("Elige una cuenta conectada para publicar.");
       const brandError = await brandTargetError(db, userId, data.id, plan.publishAccountId, nextBrandId);
@@ -212,7 +214,7 @@ export const duplicateContentFn = createServerFn({ method: "POST" })
 
 export const deleteContentFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ id: z.string() }))
+  .validator(z.object({ id: z.string().uuid() }))
   .handler(async ({ data, context }) => {
     const db = getDb();
     const item = await db.prepare("SELECT asset_key FROM content_items WHERE id = ? AND user_id = ?").bind(data.id, context.session.userId).first<{ asset_key: string | null }>();
