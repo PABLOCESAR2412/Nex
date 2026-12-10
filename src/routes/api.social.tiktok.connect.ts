@@ -11,7 +11,7 @@ const brandIdSchema = z.string().min(1).max(64);
 export const Route = createFileRoute("/api/social/tiktok/connect")({
   server: { handlers: { GET: async ({ request }) => {
     const session = await getCurrentSession();
-    if (!session || session.passwordChangeRequired) return Response.redirect(new URL(session ? "/password" : "/login", request.url), 302);
+    if (!session || session.passwordChangeRequired) return Response.redirect(new URL(session ? "/password" : "/login?next=/cuentas", request.url), 302);
     const requestUrl = new URL(request.url);
     const origin = requestUrl.origin;
     if (!isTikTokConfigured()) return Response.redirect(new URL("/cuentas?tiktok=config", origin), 302);

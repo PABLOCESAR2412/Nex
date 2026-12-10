@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.3.3";
+export const APP_VERSION = "0.4.3";
 
 export type ReleaseNote = {
   version: string;
@@ -17,6 +17,16 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.4.3",
+    date: "2026-12-10",
+    summary: "Alineación visual con Stitch, iconos reales de Instagram y TikTok, y corrección de sesiones al reconectar.",
+    changes: [
+      "Alineación de paleta verde pino y tipografía (Newsreader / Plus Jakarta Sans) con el sistema de diseño Stitch.",
+      "Iconos SVG corregidos para Instagram (sin relleno sólido negro) y TikTok oficial.",
+      "Corrección de sesiones multidispositivo/PWA al iniciar sesión y reconectar Instagram sin cerrar sesiones activas.",
+    ],
+  },
   {
     version: "0.3.3",
     date: "2026-12-10",

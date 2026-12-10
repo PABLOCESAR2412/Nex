@@ -6,6 +6,7 @@ import { routeTree } from "./routeTree.gen";
 import { SessionShellSkeleton } from "./components/loading-skeletons";
 import { resetBrandCache } from "./components/brand-context";
 import { UpdateScreen } from "./components/update-screen";
+import { SocialIcon } from "./components/studio-ui";
 import {
   meFn,
   registrationOpenFn,
@@ -461,15 +462,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.3.3 below the user profile and opens the changelog dialog on click", async () => {
+  it("shows app version v0.4.3 below the user profile and opens the changelog dialog on click", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.3.3" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.4.3" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.3.3");
+    expect(versionButton).toHaveTextContent("v0.4.3");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.3.3").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getAllByText("v0.4.3").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Alineación visual con Stitch, iconos reales de Instagram y TikTok, y corrección de sesiones al reconectar.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.3.3")).toBeInTheDocument();
     expect(within(dialog).getByText("Selector de perfiles en barra lateral, mejoras de tema claro/oscuro, UX de Cuentas y modal de Biblioteca.")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.2.3")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.3")).toBeInTheDocument();
@@ -580,5 +583,20 @@ describe("Nex views smoke", () => {
     expect(darkBtn).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(window.localStorage.getItem("nex-theme")).toBe("dark");
+  });
+  it("renders crisp Instagram outline SVG and TikTok SVG in SocialIcon", () => {
+    const { container: igContainer } = render(<SocialIcon platform="Instagram" />);
+    const igSvg = igContainer.querySelector("svg.instagram-icon");
+    expect(igSvg).toBeInTheDocument();
+    expect(igSvg).toHaveAttribute("fill", "none");
+    expect(igSvg).toHaveAttribute("stroke", "currentColor");
+    expect(igContainer.querySelectorAll("rect, circle")).toHaveLength(3);
+
+    const { container: ttContainer } = render(<SocialIcon platform="TikTok" />);
+    const ttSvg = ttContainer.querySelector("svg.tiktok-icon");
+    expect(ttSvg).toBeInTheDocument();
+    expect(ttSvg).toHaveAttribute("fill", "currentColor");
+    expect(ttSvg).toHaveAttribute("stroke", "none");
+    expect(ttContainer.querySelector("path")?.getAttribute("d")).toContain("M19.59 6.69");
   });
 });

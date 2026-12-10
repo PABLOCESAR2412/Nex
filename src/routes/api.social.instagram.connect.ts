@@ -11,7 +11,7 @@ export const Route = createFileRoute("/api/social/instagram/connect")({
     handlers: {
       GET: async ({ request }) => {
         const session = await getCurrentSession();
-        if (!session) return Response.redirect(new URL("/login", request.url), 302);
+        if (!session) return Response.redirect(new URL("/login?next=/cuentas", request.url), 302);
         if (session.passwordChangeRequired) return Response.redirect(new URL("/password", request.url), 302);
 
         try {

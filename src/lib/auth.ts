@@ -195,29 +195,35 @@ function getDummyHash(): Promise<string> {
   return dummyHashPromise;
 }
 
+export const loginAccount = createServerOnlyFn(async (data: { email: string; password: string }) => {
+  const email = normalizeEmail(data.email);
+  await assertLoginAllowed(email);
+  if (!isAllowedAccountEmail(email)) {
+    await verifyPassword(data.password, await getDummyHash());
+    throw new Error("Correo o contraseña incorrectos.");
+  }
+  const db = getDb();
+  const user = await db
+    .prepare("SELECT id, password_hash, password_change_required FROM users WHERE lower(trim(email)) = ?")
+    .bind(email)
+    .first<{ id: string; password_hash: string; password_change_required: number }>();
+  const hashToCheck = user?.password_hash ?? (await getDummyHash());
+  const passwordMatches = await verifyPassword(data.password, hashToCheck);
+  if (!user || !passwordMatches) throw new Error("Correo o contraseña incorrectos.");
+
+  // Prune only expired sessions so concurrent active sessions (e.g. PWA + browser) stay valid.
+  const session = await createSession(db, user.id);
+  await db.batch([
+    db.prepare("DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?").bind(user.id, new Date().toISOString()),
+    session.statement,
+  ]);
+  setSessionCookie(session.token);
+  return { ok: true, userId: user.id, passwordChangeRequired: user.password_change_required === 1 };
+});
+
 export const loginFn = createServerFn({ method: "POST" })
   .validator(z.object({ email: z.string().trim().email("Ingresa un correo válido.").transform(normalizeEmail), password: z.string() }))
-  .handler(async ({ data }) => {
-    await assertLoginAllowed(data.email);
-    if (!isAllowedAccountEmail(data.email)) {
-      await verifyPassword(data.password, await getDummyHash());
-      throw new Error("Correo o contraseña incorrectos.");
-    }
-    const db = getDb();
-    const user = await db
-      .prepare("SELECT id, password_hash, password_change_required FROM users WHERE lower(trim(email)) = ?")
-      .bind(data.email)
-      .first<{ id: string; password_hash: string; password_change_required: number }>();
-    const hashToCheck = user?.password_hash ?? (await getDummyHash());
-    const passwordMatches = await verifyPassword(data.password, hashToCheck);
-    const ok = !!user && passwordMatches;
-    if (!ok) throw new Error("Correo o contraseña incorrectos.");
-    // rotate session
-    const session = await createSession(db, user!.id);
-    await db.batch([db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user!.id), session.statement]);
-    setSessionCookie(session.token);
-    return { ok: true, userId: user!.id, passwordChangeRequired: user!.password_change_required === 1 };
-  });
+  .handler(async ({ data }) => loginAccount(data));
 
 export const changePasswordFn = createServerFn({ method: "POST" })
   .validator(z.object({ newPassword: z.string() }))

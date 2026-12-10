@@ -2420,3 +2420,94 @@ h1 { margin-bottom: 9px; color: var(--ivory); font: 500 clamp(35px, 4.1vw, 55px)
 :root[data-theme="light"] .theme-option-button.is-active {
   background: #e8f1e7;
 }
+
+/* Stitch Design System Alignment ("Estudio: Content & Deployment Hub") */
+:root {
+  --pine-950: #081610;
+  --pine-900: #101e18;
+  --pine-850: #14221c;
+  --pine-800: #1f2d26;
+  --pine-700: #293831;
+  --sage-400: #b4cda2;
+  --sage-300: #d0e9bd;
+  --ivory: #d6e6dc;
+  --text: #d6e6dc;
+  --muted: #c4c8bc;
+  --quiet: #8e988c;
+  --line: rgb(68 72 63 / 44%);
+  --line-strong: #44483f;
+  --on-primary: #223617;
+  font-family: "Plus Jakarta Sans", "Segoe UI Variable", "Segoe UI", Arial, sans-serif;
+}
+
+.brand,
+h1,
+.page-section-heading h2,
+.mcp-dialog-heading h2,
+.account-overview > div strong {
+  font-family: Newsreader, Georgia, "Times New Roman", serif;
+}
+
+.primary-button {
+  background: var(--sage-300);
+  color: var(--on-primary);
+  border-color: var(--sage-400);
+}
+
+.primary-button:hover:not(:disabled) {
+  background: var(--sage-400);
+}
+
+.account-social {
+  background: var(--pine-800);
+  border-color: var(--line-strong);
+  color: var(--sage-300);
+}
+
+.account-social .social-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.instagram-icon {
+  fill: none;
+  stroke: currentColor;
+}
+
+.tiktok-icon {
+  fill: currentColor;
+  stroke: none;
+}
+
+.account-card {
+  background: var(--pine-850);
+  border-color: var(--line);
+}
+
+:root[data-theme="light"] {
+  --pine-950: #f4f7f3;
+  --pine-900: #ffffff;
+  --pine-850: #f8faf7;
+  --pine-800: #edf3ec;
+  --pine-700: #dce8db;
+  --sage-400: #4c7c52;
+  --sage-300: #265632;
+  --ivory: #162e1e;
+  --text: #223528;
+  --muted: #56685a;
+  --quiet: #697a6d;
+  --line: rgb(35 78 45 / 13%);
+  --line-strong: rgb(35 78 45 / 24%);
+  --on-primary: #ffffff;
+}
+
+:root[data-theme="light"] .primary-button {
+  background: var(--sage-300);
+  color: var(--on-primary);
+}
+
+:root[data-theme="light"] .account-social {
+  background: #edf3ec;
+  border-color: var(--line-strong);
+  color: var(--sage-300);
+}

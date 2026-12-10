@@ -81,6 +81,7 @@ import {
   generateRecoveryCodes,
   getCurrentSession,
   getRegistrationStatus,
+  loginAccount,
   normalizeRecoveryCode,
   regenerateAccountRecoveryCodes,
   registerAccount,
@@ -430,5 +431,24 @@ describe("multi-user registration, update, and recovery flows", () => {
     });
 
     expect(state.queries.some((q) => q.includes("UPDATE password_reset_tokens SET used_at = datetime('now')"))).toBe(true);
+  });
+
+  it("prunes only expired sessions on loginAccount so concurrent active sessions stay valid", async () => {
+    const passwordHash = await hashPassword("MiClave2026");
+    state.first.mockResolvedValueOnce({
+      id: "user-1",
+      password_hash: passwordHash,
+      password_change_required: 0,
+    });
+
+    const result = await loginAccount({ email: "  Ana@Estudio.EC ", password: "MiClave2026" });
+
+    expect(result).toEqual({ ok: true, userId: "user-1", passwordChangeRequired: false });
+    expect(state.setSessionCookie).toHaveBeenCalledTimes(1);
+    const deleteStmt = state.prepared.find((entry) => entry.sql.includes("DELETE FROM sessions"));
+    expect(deleteStmt).toBeDefined();
+    expect(deleteStmt!.sql).toContain("DELETE FROM sessions WHERE user_id = ? AND expires_at <= ?");
+    expect(deleteStmt!.args[0]).toBe("user-1");
+    expect(Number.isFinite(Date.parse(String(deleteStmt!.args[1])))).toBe(true);
   });
 });
