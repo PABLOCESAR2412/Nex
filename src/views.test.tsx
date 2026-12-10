@@ -5,7 +5,7 @@ import { beforeEach, vi } from "vitest";
 import { routeTree } from "./routeTree.gen";
 import { SessionShellSkeleton } from "./components/loading-skeletons";
 import { resetBrandCache } from "./components/brand-context";
-import { UpdateScreen } from "./components/update-screen";
+import { UpdatePromptBanner, UpdateScreen } from "./components/update-screen";
 import { SocialIcon } from "./components/studio-ui";
 import {
   meFn,
@@ -462,17 +462,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.5.3 below the user profile and opens the changelog dialog on click", async () => {
+  it("shows app version v0.5.4 below the user profile and opens the changelog dialog on click", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.5.3" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.5.4" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.5.3");
+    expect(versionButton).toHaveTextContent("v0.5.4");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.5.3").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Diseño fiel a Stitch en Inicio, barra lateral y Cuentas, y reconexión directa de Instagram.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.4.3")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.5.4").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Aviso previo de actualización disponible con opción de aplazar 20 minutos.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.5.3")).toBeInTheDocument();
     expect(within(dialog).getByText("Selector de perfiles en barra lateral, mejoras de tema claro/oscuro, UX de Cuentas y modal de Biblioteca.")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.2.3")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.3")).toBeInTheDocument();
@@ -600,5 +600,20 @@ describe("Nex views smoke", () => {
     expect(ttSvg).toHaveAttribute("fill", "currentColor");
     expect(ttSvg).toHaveAttribute("stroke", "none");
     expect(ttContainer.querySelector("path")?.getAttribute("d")).toContain("M19.59 6.69");
+  });
+  it("renders UpdatePromptBanner with Actualizar and Más tarde actions", () => {
+    const onUpdate = vi.fn();
+    const onLater = vi.fn();
+    render(<UpdatePromptBanner latestVersion="0.5.5" onUpdate={onUpdate} onLater={onLater} />);
+
+    const banner = screen.getByRole("region", { name: "Actualización disponible" });
+    expect(within(banner).getByText("Hay una actualización disponible")).toBeInTheDocument();
+    expect(within(banner).getByText(/La versión v0\.5\.5 ya está lista/)).toBeInTheDocument();
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Actualizar" }));
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(banner).getByRole("button", { name: "Más tarde" }));
+    expect(onLater).toHaveBeenCalledTimes(1);
   });
 });

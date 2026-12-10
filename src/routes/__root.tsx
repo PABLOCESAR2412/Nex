@@ -2,11 +2,25 @@ import { HeadContent, Outlet, Scripts, createRootRoute, type ErrorComponentProps
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { StudioSessionProvider } from "../components/studio-session";
-import { UpdateScreen } from "../components/update-screen";
+import { UpdatePromptBanner, UpdateScreen } from "../components/update-screen";
 import { APP_VERSION } from "../lib/version";
 import "../styles.css";
 
-export { UpdateScreen };
+export { UpdatePromptBanner, UpdateScreen };
+
+const UPDATE_SNOOZE_KEY = "nex-update-snooze-until";
+const UPDATE_SNOOZE_MS = 20 * 60_000;
+
+function readSnoozeUntil(): number {
+  try {
+    const raw = window.localStorage.getItem(UPDATE_SNOOZE_KEY);
+    if (!raw) return 0;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
 
 function NotFound() {
   return (
@@ -29,22 +43,25 @@ function RootError({ error }: ErrorComponentProps) {
 }
 
 function RootDocument() {
+  const [availableVersion, setAvailableVersion] = useState<string | null | undefined>(undefined);
+  const [promptVisible, setPromptVisible] = useState(false);
   const [updatingVersion, setUpdatingVersion] = useState<string | null | undefined>(undefined);
   const reloadScheduledRef = useRef(false);
+  const reloadTimerRef = useRef<number | null>(null);
+  const snoozeTimerRef = useRef<number | null>(null);
+  const checkVersionRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     document.documentElement.dataset.theme = window.localStorage.getItem("nex-theme") === "light" ? "light" : "dark";
     let cancelled = false;
-    let reloadTimer: number | null = null;
     let swCleanup: (() => void) | undefined;
 
-    function triggerUpdate(nextVersion: string | null) {
+    function notifyUpdateAvailable(nextVersion: string | null) {
       if (cancelled || reloadScheduledRef.current) return;
-      reloadScheduledRef.current = true;
-      setUpdatingVersion(nextVersion);
-      reloadTimer = window.setTimeout(() => {
-        window.location.reload();
-      }, 1800);
+      setAvailableVersion((prev) => nextVersion ?? prev ?? null);
+      if (Date.now() >= readSnoozeUntil()) {
+        setPromptVisible(true);
+      }
     }
 
     async function checkVersion() {
@@ -55,18 +72,20 @@ function RootDocument() {
         const payload = await response.json().catch(() => null) as { version?: unknown } | null;
         const serverVersion = typeof payload?.version === "string" ? payload.version.trim() : "";
         if (serverVersion && /^\d+\.\d+\.\d+([.-][0-9a-z.-]+)?$/i.test(serverVersion) && serverVersion !== APP_VERSION) {
-          triggerUpdate(serverVersion);
+          notifyUpdateAvailable(serverVersion);
         }
       } catch {
         // Ignora fallos de red transitorios al comprobar actualizaciones.
       }
     }
 
+    checkVersionRef.current = checkVersion;
+
     try {
       if ("serviceWorker" in navigator) {
         const hadController = Boolean(navigator.serviceWorker.controller);
         const onControllerChange = () => {
-          if (hadController) triggerUpdate(null);
+          if (hadController) notifyUpdateAvailable(null);
         };
         navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
         navigator.serviceWorker.register("/sw.js").catch(() => undefined);
@@ -93,13 +112,47 @@ function RootDocument() {
 
     return () => {
       cancelled = true;
+      checkVersionRef.current = null;
       window.clearTimeout(initialTimer);
       window.clearInterval(intervalId);
-      if (reloadTimer !== null) window.clearTimeout(reloadTimer);
+      if (reloadTimerRef.current !== null) window.clearTimeout(reloadTimerRef.current);
+      if (snoozeTimerRef.current !== null) window.clearTimeout(snoozeTimerRef.current);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       swCleanup?.();
     };
   }, []);
+
+  function handleApplyUpdate() {
+    if (reloadScheduledRef.current) return;
+    reloadScheduledRef.current = true;
+    try {
+      window.localStorage.removeItem(UPDATE_SNOOZE_KEY);
+    } catch {}
+    if (snoozeTimerRef.current !== null) {
+      window.clearTimeout(snoozeTimerRef.current);
+      snoozeTimerRef.current = null;
+    }
+    setPromptVisible(false);
+    setUpdatingVersion(availableVersion ?? null);
+    reloadTimerRef.current = window.setTimeout(() => {
+      window.location.reload();
+    }, 1800);
+  }
+
+  function handleSnoozeUpdate() {
+    setPromptVisible(false);
+    try {
+      window.localStorage.setItem(UPDATE_SNOOZE_KEY, String(Date.now() + UPDATE_SNOOZE_MS));
+    } catch {}
+    if (snoozeTimerRef.current !== null) {
+      window.clearTimeout(snoozeTimerRef.current);
+    }
+    snoozeTimerRef.current = window.setTimeout(() => {
+      snoozeTimerRef.current = null;
+      void checkVersionRef.current?.();
+    }, UPDATE_SNOOZE_MS);
+  }
+
   return (
     <html lang="es">
       <head>
@@ -109,6 +162,13 @@ function RootDocument() {
         <StudioSessionProvider>
           <Outlet />
         </StudioSessionProvider>
+        {promptVisible && updatingVersion === undefined && (
+          <UpdatePromptBanner
+            latestVersion={availableVersion ?? null}
+            onUpdate={handleApplyUpdate}
+            onLater={handleSnoozeUpdate}
+          />
+        )}
         {updatingVersion !== undefined && <UpdateScreen nextVersion={updatingVersion} />}
         <Scripts />
       </body>

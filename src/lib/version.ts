@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.5.3";
+export const APP_VERSION = "0.5.4";
 
 export type ReleaseNote = {
   version: string;
@@ -17,6 +17,15 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.5.4",
+    date: "2026-12-10",
+    summary: "Aviso previo de actualización disponible con opción de aplazar 20 minutos.",
+    changes: [
+      "Banner flotante de actualización disponible con botones Actualizar y Más tarde (aplazamiento de 20 minutos).",
+      "Al confirmar Actualizar se muestra la pantalla 3D y se carga la versión más reciente desplegada.",
+    ],
+  },
   {
     version: "0.5.3",
     date: "2026-12-10",
