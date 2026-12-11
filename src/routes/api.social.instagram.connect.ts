@@ -33,12 +33,12 @@ export const Route = createFileRoute("/api/social/instagram/connect")({
             .bind(await sha256Hex(state), session.userId, expiresAt, brandId)
             .run();
 
-          const reconnect = requestUrl.searchParams.get("reconnect") === "1" || requestUrl.searchParams.get("reauth") === "0";
+
           const authorization = new URL("https://www.instagram.com/oauth/authorize");
           authorization.searchParams.set("client_id", config.appId);
           authorization.searchParams.set("redirect_uri", config.redirectUri);
           authorization.searchParams.set("response_type", "code");
-          if (!reconnect) authorization.searchParams.set("force_reauth", "true");
+
           authorization.searchParams.set("scope", "instagram_business_basic,instagram_business_content_publish");
           authorization.searchParams.set("state", state);
           return Response.redirect(authorization.toString(), 302);
