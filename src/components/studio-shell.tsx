@@ -1,4 +1,4 @@
-import { Fragment, type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { logoutFn } from "../lib/auth";
 import { listMcpTokensFn, revokeMcpTokenFn, type McpTokenSummary } from "../lib/mcp";
@@ -49,7 +49,7 @@ export function useDialogFocusTrap(dialogRef: RefObject<HTMLElement | null>, onC
   }, [dialogRef]);
 }
 
-type ViewKey = "inicio" | "calendario" | "biblioteca" | "cuentas" | "despliegues" | "ajustes";
+type ViewKey = "inicio" | "calendario" | "biblioteca" | "cuentas" | "despliegues" | "ajustes" | "cuenta";
 type Theme = "dark" | "light";
 type McpClientKey = "hermes" | "chatgpt" | "claude" | "claude-code" | "opencode" | "custom";
 
@@ -76,7 +76,6 @@ const navigation: Array<{ key: ViewKey; label: string; href: string; icon: React
   { key: "calendario", label: "Calendario", href: "/calendario", icon: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></> },
   { key: "biblioteca", label: "Biblioteca", href: "/biblioteca", icon: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5z" /><path d="M4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h8M8 10h6" /></> },
   { key: "cuentas", label: "Cuentas", href: "/cuentas", icon: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M8 20v-2a4 4 0 0 1 8 0v2M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" /></> },
-  { key: "ajustes", label: "Ajustes", href: "/ajustes", icon: <><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" /><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.8-.6a8 8 0 0 1-1.5.9l-.4 1.9h-2.8l-.4-1.9a8 8 0 0 1-1.5-.9l-1.8.6-1.4-2.4 1.4-1.1a7.4 7.4 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.8.6a8 8 0 0 1 1.5-.9l.4-1.9h2.8l.4 1.9a8 8 0 0 1 1.5.9l1.8-.6 1.4 2.4-1.4 1.1a7.4 7.4 0 0 1 0 1.7Z" transform="translate(-2 -2)" /></> },
 ];
 
 function formatMcpScopes(scopes: string) {
@@ -278,7 +277,7 @@ function VersionChangelogDialog({ onClose }: { onClose: () => void }) {
           {RELEASE_NOTES.map((release) => {
             const isCurrent = release.version === APP_VERSION;
             return (
-              <details key={release.version} className="changelog-entry" open>
+              <details key={release.version} className="changelog-entry">
                 <summary className="changelog-entry-summary">
                   <div className="changelog-entry-title">
                     <strong>v{release.version}</strong>
@@ -289,7 +288,13 @@ function VersionChangelogDialog({ onClose }: { onClose: () => void }) {
                 </summary>
                 <ul className="changelog-entry-changes">
                   {release.changes.map((change) => (
-                    <li key={change}>{change}</li>
+                    <li key={change.text} className="changelog-change-item">
+                      <span className="changelog-change-tags">
+                        <span className={`changelog-tag changelog-tag-${change.type.toLowerCase()}`}>{change.type}</span>
+                        <span className={`changelog-complexity changelog-complexity-${change.complexity.toLowerCase()}`}>{change.complexity}</span>
+                      </span>
+                      <span>{change.text}</span>
+                    </li>
                   ))}
                 </ul>
               </details>
@@ -442,43 +447,26 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
 
       <nav className="primary-nav">
         <p className="nav-label">Espacio</p>
-        {navigation.map((item, index) => <Fragment key={item.key}>
-          {index === 4 && <p className="nav-label nav-label-spaced">Preferencias</p>}
-          <Link to={item.href} className="nav-link" activeProps={{ className: "nav-link active" }} activeOptions={{ exact: true }} aria-label={item.label} title={item.label}>
+        {navigation.map((item) => (
+          <Link key={item.key} to={item.href} className="nav-link" activeProps={{ className: "nav-link active" }} activeOptions={{ exact: true }} aria-label={item.label} title={item.label}>
             <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">{item.icon}</svg>
             <span>{item.label}</span>
           </Link>
-        </Fragment>)}
+        ))}
       </nav>
 
       <div className="sidebar-bottom">
-        <div className="sidebar-sync-indicator">
-          <span className="sidebar-sync-dot" aria-hidden="true" />
-          <span>Sincronizado</span>
-        </div>
         <div className="user-menu-anchor" ref={userMenuRef}>
           {userMenuOpen && (
             <div className="user-menu-popover" role="menu" aria-label="Opciones de perfil">
               <Link className="user-menu-item" to="/ajustes" role="menuitem" onClick={() => setUserMenuOpen(false)}>
                 <Icon><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" /><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.8-.6a8 8 0 0 1-1.5.9l-.4 1.9h-2.8l-.4-1.9a8 8 0 0 1-1.5-.9l-1.8.6-1.4-2.4 1.4-1.1a7.4 7.4 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.8.6a8 8 0 0 1 1.5-.9l.4-1.9h2.8l.4 1.9a8 8 0 0 1 1.5.9l1.8-.6 1.4 2.4-1.4 1.1a7.4 7.4 0 0 1 0 1.7Z" transform="translate(-2 -2)" /></Icon>
-                <span>Ajustes de cuenta</span>
+                <span>Ajustes</span>
               </Link>
-              <Link className="user-menu-item" to="/ajustes" role="menuitem" onClick={() => setUserMenuOpen(false)}>
-                <Icon><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Icon>
-                <span>Seguridad y contraseña</span>
+              <Link className="user-menu-item" to="/cuenta" role="menuitem" onClick={() => setUserMenuOpen(false)}>
+                <Icon><circle cx="12" cy="8" r="4" /><path d="M5 20a7 7 0 0 1 14 0" /></Icon>
+                <span>Cuenta</span>
               </Link>
-              <button
-                type="button"
-                className="user-menu-item"
-                role="menuitem"
-                onClick={() => {
-                  changeTheme();
-                  setUserMenuOpen(false);
-                }}
-              >
-                <Icon><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></Icon>
-                <span>{theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}</span>
-              </button>
               <button
                 type="button"
                 className="user-menu-item user-menu-item-danger"
@@ -499,7 +487,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
             onClick={() => setUserMenuOpen((open) => !open)}
           >
             <span className="avatar">{(user.name?.trim()[0] ?? user.email[0] ?? "N").toUpperCase()}</span>
-            <span className="user-profile-copy"><strong>{user.name || user.email.split("@")[0]}</strong><small><i />Sesión activa · {user.email}</small></span>
+            <span className="user-profile-copy"><strong>{user.name || user.email.split("@")[0]}</strong><small><i className="session-pulse-dot" />{user.email}</small></span>
             <Icon className="icon user-profile-chevron"><path d="m7 15 5-5 5 5" /></Icon>
           </button>
         </div>
@@ -527,7 +515,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
 
     <main className="main-panel">
       <header className="topbar">
-        <div className="breadcrumb"><span className="breadcrumb-current">{navigation.find((item) => item.key === active)?.label ?? (active === "despliegues" ? "Despliegues" : "")}</span></div>
+        <div className="breadcrumb"><span className="breadcrumb-current">{navigation.find((item) => item.key === active)?.label ?? (active === "despliegues" ? "Despliegues" : active === "ajustes" ? "Ajustes" : active === "cuenta" ? "Cuenta" : "")}</span></div>
         <div className="topbar-actions">
           <form className="search-box" role="search" onSubmit={searchContent}>
             <Icon><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></Icon>

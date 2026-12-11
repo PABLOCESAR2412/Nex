@@ -330,6 +330,8 @@ describe("Nex views smoke", () => {
       users: [{ name: "Ana", email: "ana@example.test", created_at: "2026-11-14 10:00:00", active_sessions: 1 }],
     });
     renderRoute("/ajustes");
+    const usersTab = await screen.findByRole("tab", { name: "Usuarios registrados" });
+    fireEvent.click(usersTab);
     expect(await screen.findByText("ana@example.test")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Sesiones activas" })).toBeInTheDocument();
   });
@@ -467,29 +469,26 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.8.6 below the user profile and opens the changelog dialog on click", async () => {
+  it("shows app version v0.9.6 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.8.6" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.9.6" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.8.6");
+    expect(versionButton).toHaveTextContent("v0.9.6");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.8.6").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Biblioteca en tarjetas Stitch, Ficha de recurso en modo lectura, menú de usuario y limpieza de Inicio/Ajustes.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.7.6")).toBeInTheDocument();
-    expect(within(dialog).getByText("Selector de perfiles en barra lateral, mejoras de tema claro/oscuro, UX de Cuentas y modal de Biblioteca.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.2.3")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.1.3")).toBeInTheDocument();
-    expect(within(dialog).getByText("Asignación correcta de perfil al conectar o reconectar cuentas sociales.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.1.2")).toBeInTheDocument();
-    expect(within(dialog).getByText("Corrección de compatibilidad en Cloudflare Workers para la conexión OAuth de TikTok.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.1.1")).toBeInTheDocument();
-    expect(within(dialog).getByText("Historial interactivo de versiones desde la barra lateral.")).toBeInTheDocument();
-    expect(within(dialog).getByText("Al hacer clic en la versión debajo del usuario se abre el resumen y detalle de cada actualización.")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.9.6").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Separación de Cuenta y Ajustes con pestañas, mejoras de Biblioteca, modales sobre topbar y changelog estructurado.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.8.6")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
-    expect(within(dialog).getByText("Base corporativa con perfiles aislados, login 3D, PWA instalable y conexión oficial.")).toBeInTheDocument();
-    expect(within(dialog).getByText("Aplicación instalable como PWA y barra de versión debajo del usuario.")).toBeInTheDocument();
+
+    const detailsList = dialog.querySelectorAll("details.changelog-entry");
+    expect(detailsList.length).toBeGreaterThan(0);
+    for (const entry of detailsList) {
+      expect(entry).not.toHaveAttribute("open");
+    }
+    expect(within(dialog).getAllByText("Feature").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getAllByText("Media").length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(within(dialog).getAllByRole("button", { name: "Cerrar" })[0]);
     expect(screen.queryByRole("dialog", { name: "Novedades de Nex" })).not.toBeInTheDocument();
@@ -576,6 +575,8 @@ describe("Nex views smoke", () => {
   it("switches theme between dark and light in settings and syncs dataset.theme", async () => {
     window.localStorage.removeItem("nex-theme");
     renderRoute("/ajustes");
+    const appearanceTab = await screen.findByRole("tab", { name: "Apariencia" });
+    fireEvent.click(appearanceTab);
     const themeGroup = await screen.findByRole("group", { name: "Tema de apariencia" });
     const lightBtn = within(themeGroup).getByRole("button", { name: /Claro/i });
     const darkBtn = within(themeGroup).getByRole("button", { name: /Oscuro/i });
@@ -637,13 +638,30 @@ describe("Nex views smoke", () => {
     expect(within(drawer).getByText("Detalle completo del reel")).toBeInTheDocument();
     expect(within(drawer).getByRole("link", { name: "Editar en Biblioteca" })).toBeInTheDocument();
   });
-  it("opens the sidebar user menu popover with profile and logout actions", async () => {
+  it("hides Ajustes from primary nav and opens user menu with Ajustes, Cuenta, and Cerrar sesión", async () => {
     renderRoute("/");
+    const nav = await screen.findByRole("navigation");
+    expect(within(nav).queryByRole("link", { name: "Ajustes" })).not.toBeInTheDocument();
+
     const trigger = await screen.findByRole("button", { name: "Opciones de cuenta y sesión" });
     fireEvent.click(trigger);
 
     const menu = await screen.findByRole("menu", { name: "Opciones de perfil" });
-    expect(within(menu).getByRole("menuitem", { name: "Ajustes de cuenta" })).toHaveAttribute("href", "/ajustes");
+    expect(within(menu).getByRole("menuitem", { name: "Ajustes" })).toHaveAttribute("href", "/ajustes");
+    expect(within(menu).getByRole("menuitem", { name: "Cuenta" })).toHaveAttribute("href", "/cuenta");
     expect(within(menu).getByRole("menuitem", { name: "Cerrar sesión" })).toBeInTheDocument();
+  });
+  it("renders /cuenta with user identity details and navigates Settings tabs", async () => {
+    renderRoute("/cuenta");
+    expect(await screen.findByRole("heading", { level: 1, name: "Cuenta" })).toBeInTheDocument();
+    expect(screen.getAllByText("pablo@example.test").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText("test-user")).toBeInTheDocument();
+
+    renderRoute("/ajustes");
+    expect(await screen.findByRole("tab", { name: "Seguridad y recuperación" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Redes sociales" })).toBeInTheDocument();
+    const actionsTab = screen.getByRole("tab", { name: "Acciones" });
+    fireEvent.click(actionsTab);
+    expect(await screen.findByRole("button", { name: "Recargar Nex" })).toBeInTheDocument();
   });
 });

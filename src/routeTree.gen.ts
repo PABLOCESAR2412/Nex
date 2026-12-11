@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AjustesRouteImport } from './routes/ajustes'
 import { Route as BibliotecaRouteImport } from './routes/biblioteca'
 import { Route as CalendarioRouteImport } from './routes/calendario'
+import { Route as CuentaRouteImport } from './routes/cuenta'
 import { Route as CuentasRouteImport } from './routes/cuentas'
 import { Route as DesplieguesRouteImport } from './routes/despliegues'
 import { Route as LoginRouteImport } from './routes/login'
@@ -62,6 +63,11 @@ const BibliotecaRoute = BibliotecaRouteImport.update({
 const CalendarioRoute = CalendarioRouteImport.update({
   id: '/calendario',
   path: '/calendario',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CuentaRoute = CuentaRouteImport.update({
+  id: '/cuenta',
+  path: '/cuenta',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CuentasRoute = CuentasRouteImport.update({
@@ -231,6 +237,7 @@ export interface FileRoutesByFullPath {
   '/ajustes': typeof AjustesRoute
   '/biblioteca': typeof BibliotecaRoute
   '/calendario': typeof CalendarioRoute
+  '/cuenta': typeof CuentaRoute
   '/cuentas': typeof CuentasRoute
   '/despliegues': typeof DesplieguesRoute
   '/login': typeof LoginRoute
@@ -267,6 +274,7 @@ export interface FileRoutesByTo {
   '/ajustes': typeof AjustesRoute
   '/biblioteca': typeof BibliotecaRoute
   '/calendario': typeof CalendarioRoute
+  '/cuenta': typeof CuentaRoute
   '/cuentas': typeof CuentasRoute
   '/despliegues': typeof DesplieguesRoute
   '/login': typeof LoginRoute
@@ -304,6 +312,7 @@ export interface FileRoutesById {
   '/ajustes': typeof AjustesRoute
   '/biblioteca': typeof BibliotecaRoute
   '/calendario': typeof CalendarioRoute
+  '/cuenta': typeof CuentaRoute
   '/cuentas': typeof CuentasRoute
   '/despliegues': typeof DesplieguesRoute
   '/login': typeof LoginRoute
@@ -342,6 +351,7 @@ export interface FileRouteTypes {
     | '/ajustes'
     | '/biblioteca'
     | '/calendario'
+    | '/cuenta'
     | '/cuentas'
     | '/despliegues'
     | '/login'
@@ -378,6 +388,7 @@ export interface FileRouteTypes {
     | '/ajustes'
     | '/biblioteca'
     | '/calendario'
+    | '/cuenta'
     | '/cuentas'
     | '/despliegues'
     | '/login'
@@ -414,6 +425,7 @@ export interface FileRouteTypes {
     | '/ajustes'
     | '/biblioteca'
     | '/calendario'
+    | '/cuenta'
     | '/cuentas'
     | '/despliegues'
     | '/login'
@@ -451,6 +463,7 @@ export interface RootRouteChildren {
   AjustesRoute: typeof AjustesRoute
   BibliotecaRoute: typeof BibliotecaRoute
   CalendarioRoute: typeof CalendarioRoute
+  CuentaRoute: typeof CuentaRoute
   CuentasRoute: typeof CuentasRoute
   DesplieguesRoute: typeof DesplieguesRoute
   LoginRoute: typeof LoginRoute
@@ -511,6 +524,13 @@ declare module '@tanstack/react-router' {
       path: '/calendario'
       fullPath: '/calendario'
       preLoaderRoute: typeof CalendarioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cuenta': {
+      id: '/cuenta'
+      path: '/cuenta'
+      fullPath: '/cuenta'
+      preLoaderRoute: typeof CuentaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cuentas': {
@@ -731,6 +751,7 @@ const rootRouteChildren: RootRouteChildren = {
   AjustesRoute: AjustesRoute,
   BibliotecaRoute: BibliotecaRoute,
   CalendarioRoute: CalendarioRoute,
+  CuentaRoute: CuentaRoute,
   CuentasRoute: CuentasRoute,
   DesplieguesRoute: DesplieguesRoute,
   LoginRoute: LoginRoute,

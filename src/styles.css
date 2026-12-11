@@ -1037,9 +1037,9 @@ h1 { margin-bottom: 4px; color: var(--ivory); font: 400 clamp(28px, 2.6vw, 36px)
 .library-row-toggle:hover { border-color: var(--sage-400); color: var(--ivory); }
 
 .library-editor-panel {
-  margin-top: 14px;
-  padding: 16px 0 6px 70px;
-  border-top: 1px solid var(--line);
+  margin-top: 0;
+  padding: 8px 0 0;
+  border-top: 0;
 }
 
 .brand-chip {
@@ -3830,5 +3830,325 @@ h1,
 
 :root[data-theme="light"] .user-menu-item-danger,
 :root[data-theme="light"] .user-menu-item-danger .icon {
+  color: #8a382a;
+}
+
+/* v0.9.6 — Modals over Topbar, Uniform 36px Topbar, Clean Sidebar Profile, Scrollbars, Account & Settings Tabs */
+.dialog-backdrop {
+  z-index: 200;
+}
+
+.topbar {
+  height: 56px;
+}
+
+.topbar-actions {
+  align-items: center;
+}
+
+.search-box,
+.topbar-env-pill,
+.topbar-action-button,
+.theme-toggle {
+  height: 36px;
+  min-height: 36px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+}
+
+.search-box {
+  display: flex;
+}
+
+.sidebar {
+  min-height: 0;
+}
+
+.sidebar-profile-switcher {
+  margin-top: 14px;
+  margin-bottom: 4px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  display: grid;
+  gap: 6px;
+}
+
+.sidebar-profile-label {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.session-pulse-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--tertiary);
+  box-shadow: 0 0 0 0 rgb(176 240 199 / 60%);
+  animation: sessionPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes sessionPulse {
+  0%, 100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgb(176 240 199 / 55%);
+  }
+  50% {
+    opacity: 0.65;
+    box-shadow: 0 0 0 4px rgb(176 240 199 / 0%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-pulse-dot {
+    animation: none;
+  }
+}
+
+.library-controls {
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.library-inspector-drawer {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.library-editor-panel,
+.library-read-view,
+.library-read-fields,
+.library-read-block,
+.library-read-header-actions,
+.content-edit-form,
+.content-fields {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.account-identity-card {
+  padding: 18px;
+  border-radius: 12px;
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 16px;
+}
+
+.account-identity-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.account-identity-avatar {
+  width: 44px;
+  height: 44px;
+  font-size: 18px;
+}
+
+.account-identity-header h3 {
+  margin: 0 0 2px;
+  font-size: 16px;
+  color: var(--ivory);
+}
+
+.account-identity-header p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.account-session-pill {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgb(148 211 172 / 14%);
+  color: var(--tertiary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.account-identity-grid code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  word-break: break-all;
+}
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 22px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-actions-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.settings-action-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+}
+
+.settings-action-card strong {
+  display: block;
+  font-size: 14px;
+  color: var(--ivory);
+  margin-bottom: 3px;
+}
+
+.settings-action-card p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.content-row-actions .quiet-button,
+.content-row-actions .primary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.content-row-actions .icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+
+.changelog-change-item {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.changelog-change-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.changelog-tag,
+.changelog-complexity {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
+
+.changelog-tag-feature {
+  background: rgb(180 205 162 / 18%);
+  color: var(--primary);
+}
+
+.changelog-tag-ui {
+  background: rgb(148 211 172 / 16%);
+  color: var(--tertiary);
+}
+
+.changelog-tag-fix,
+.changelog-tag-bug {
+  background: rgb(255 180 171 / 14%);
+  color: var(--error);
+}
+
+.changelog-complexity {
+  background: var(--surface-low);
+  color: var(--muted);
+}
+
+/* Theme-aware discrete scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(196 200 188 / 22%) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgb(196 200 188 / 22%);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgb(196 200 188 / 38%);
+}
+
+:root[data-theme="light"] * {
+  scrollbar-color: rgb(22 36 27 / 22%) transparent;
+}
+
+:root[data-theme="light"] *::-webkit-scrollbar-thumb {
+  background: rgb(22 36 27 / 20%);
+}
+
+:root[data-theme="light"] *::-webkit-scrollbar-thumb:hover {
+  background: rgb(22 36 27 / 36%);
+}
+
+:root[data-theme="light"] .sidebar-profile-switcher {
+  background: transparent;
+  border: 0;
+}
+
+:root[data-theme="light"] .library-card-format {
+  background: #1e462d;
+  color: #ffffff;
+}
+
+:root[data-theme="light"] .library-card-size {
+  background: #ffffff;
+  color: #16241b;
+  border: 1px solid #cdd6cb;
+}
+
+:root[data-theme="light"] .account-identity-card,
+:root[data-theme="light"] .settings-action-card {
+  background: #ffffff;
+  border-color: #dce3da;
+}
+
+:root[data-theme="light"] .account-session-pill {
+  background: #e6efe4;
+  color: #1e462d;
+}
+
+:root[data-theme="light"] .session-pulse-dot {
+  background: #1e462d;
+}
+
+:root[data-theme="light"] .changelog-tag-fix,
+:root[data-theme="light"] .changelog-tag-bug {
+  background: #fbeae7;
   color: #8a382a;
 }

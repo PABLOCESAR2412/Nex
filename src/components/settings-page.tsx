@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { regenerateRecoveryCodesFn, updatePasswordFn } from "../lib/auth";
+import { APP_VERSION } from "../lib/version";
 import { Icon, PageIntro, StudioShell } from "./studio-shell";
 import { PageSection } from "./studio-ui";
 import { listRegisteredUsersFn, type RegisteredUsersResult } from "../lib/user-admin-client";
@@ -24,19 +25,8 @@ function isStrongPassword(password: string) {
   return checks.length && checks.letter && checks.number;
 }
 
-function RegisteredUsersSection() {
-  const [directory, setDirectory] = useState<RegisteredUsersResult | null>(null);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    listRegisteredUsersFn()
-      .then((result) => { if (!cancelled) setDirectory(result); })
-      .catch(() => { if (!cancelled) setError(true); });
-    return () => { cancelled = true; };
-  }, []);
-
-  if (error || !directory || directory.status !== "ready") {
+function RegisteredUsersSection({ directory }: { directory: RegisteredUsersResult | null }) {
+  if (!directory || directory.status !== "ready") {
     return null;
   }
 
@@ -340,14 +330,119 @@ function AppearanceSection() {
   );
 }
 
-export function SettingsPage() {
-  return <StudioShell active="ajustes">
-    <PageIntro title="Ajustes" subtitle="Seguridad, conexión y apariencia de tu estudio." />
-    <SecuritySection />
-    <AppearanceSection />
-    <PageSection title="Redes sociales" detail="Administra tus conexiones oficiales de Instagram y TikTok.">
-      <Link className="primary-button" to="/cuentas">Gestionar cuentas</Link>
+type SettingsTab = "seguridad" | "apariencia" | "redes" | "usuarios" | "acciones";
+
+function ActionsSection() {
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  function resetUpdateSnooze() {
+    try {
+      window.localStorage.removeItem("nex-update-snooze-until");
+      setStatusMessage("Recordatorio de actualización restablecido.");
+    } catch {
+      setStatusMessage("No se pudo actualizar el almacenamiento local.");
+    }
+  }
+
+  async function clearStaticCache() {
+    try {
+      if ("caches" in window) {
+        const keys = await window.caches.keys();
+        await Promise.all(keys.map((key) => window.caches.delete(key)));
+      }
+      setStatusMessage("Caché estática limpiada. Recarga para aplicar la versión más reciente.");
+    } catch {
+      setStatusMessage("No se pudo limpiar la caché del navegador.");
+    }
+  }
+
+  return (
+    <PageSection title="Acciones" detail="Herramientas de mantenimiento, caché PWA y recarga del estudio.">
+      <div className="settings-actions-grid">
+        <div className="settings-action-card">
+          <div>
+            <strong>Recargar aplicación</strong>
+            <p>Versión instalada actualmente: v{APP_VERSION}. Fuerza una recarga limpia para obtener la última versión.</p>
+          </div>
+          <button type="button" className="primary-button" onClick={() => window.location.reload()}>
+            Recargar Nex
+          </button>
+        </div>
+        <div className="settings-action-card">
+          <div>
+            <strong>Restablecer aviso de actualización</strong>
+            <p>Si aplazaste una actualización por 20 minutos, vuelve a habilitar el aviso de inmediato.</p>
+          </div>
+          <button type="button" className="quiet-button" onClick={resetUpdateSnooze}>
+            Restablecer aviso
+          </button>
+        </div>
+        <div className="settings-action-card">
+          <div>
+            <strong>Limpiar caché estática PWA</strong>
+            <p>Borra los recursos en caché local del Service Worker sin cerrar tu sesión.</p>
+          </div>
+          <button type="button" className="quiet-button" onClick={() => void clearStaticCache()}>
+            Limpiar caché
+          </button>
+        </div>
+      </div>
+      {statusMessage && <p className="content-feedback" role="status">{statusMessage}</p>}
     </PageSection>
-    <RegisteredUsersSection />
-  </StudioShell>;
+  );
+}
+
+function SettingsContent() {
+  const [activeTab, setActiveTab] = useState<SettingsTab>("seguridad");
+  const [directory, setDirectory] = useState<RegisteredUsersResult | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    listRegisteredUsersFn()
+      .then((result) => { if (!cancelled) setDirectory(result); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  const showUsersTab = directory?.status === "ready";
+  const tabs: Array<{ key: SettingsTab; label: string }> = [
+    { key: "seguridad", label: "Seguridad y recuperación" },
+    { key: "apariencia", label: "Apariencia" },
+    { key: "redes", label: "Redes sociales" },
+    ...(showUsersTab ? [{ key: "usuarios" as const, label: "Usuarios registrados" }] : []),
+    { key: "acciones", label: "Acciones" },
+  ];
+
+  return (
+    <>
+      <PageIntro title="Ajustes" subtitle="Seguridad, apariencia, redes sociales y mantenimiento de tu estudio." />
+      <div className="settings-tabs" role="tablist" aria-label="Secciones de ajustes">
+        {tabs.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.key}
+            className={`filter-chip${activeTab === tab.key ? " active" : ""}`}
+            onClick={() => setActiveTab(tab.key)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      {activeTab === "seguridad" && <SecuritySection />}
+      {activeTab === "apariencia" && <AppearanceSection />}
+      {activeTab === "redes" && (
+        <PageSection title="Redes sociales" detail="Administra tus conexiones oficiales de Instagram y TikTok.">
+          <Link className="primary-button" to="/cuentas">Gestionar cuentas</Link>
+        </PageSection>
+      )}
+      {activeTab === "usuarios" && showUsersTab && <RegisteredUsersSection directory={directory} />}
+      {activeTab === "acciones" && <ActionsSection />}
+    </>
+  );
+}
+
+export function SettingsPage() {
+  return <StudioShell active="ajustes"><SettingsContent /></StudioShell>;
 }
