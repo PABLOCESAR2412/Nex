@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.7.5";
+export const APP_VERSION = "0.7.6";
 
 export type ReleaseNote = {
   version: string;
@@ -17,6 +17,15 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.7.6",
+    date: "2026-12-11",
+    summary: "Conexión OAuth de Instagram sin force_reauth por defecto para conservar la sesión activa.",
+    changes: [
+      "Omitido force_reauth en /api/social/instagram/connect salvo cuando se solicita explícitamente ?force_reauth=1.",
+      "Actualizados los tests unitarios de Instagram OAuth para validar el comportamiento por defecto y con ?force_reauth=1.",
+    ],
+  },
   {
     version: "0.7.5",
     date: "2026-12-10",

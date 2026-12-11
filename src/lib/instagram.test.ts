@@ -83,8 +83,8 @@ describe("Conexiones de Instagram", () => {
     const first = await redirectForNewAccount();
     const second = await redirectForNewAccount();
     expect(first.origin + first.pathname).toBe("https://www.instagram.com/oauth/authorize");
-    expect(first.searchParams.get("force_reauth")).toBe("true");
-    expect(second.searchParams.get("force_reauth")).toBe("true");
+    expect(first.searchParams.has("force_reauth")).toBe(false);
+    expect(second.searchParams.has("force_reauth")).toBe(false);
     expect(first.searchParams.get("state")).not.toBe(second.searchParams.get("state"));
 
     for (const redirect of [first, second]) {
@@ -135,10 +135,15 @@ describe("Conexiones de Instagram", () => {
     } satisfies Partial<InstagramApiError>);
   });
 
-  it("omite force_reauth cuando se solicita reconnect=1", async () => {
-    const response = await connect({ request: new Request("https://nex.example/api/social/instagram/connect?reconnect=1") });
-    const location = new URL(response.headers.get("location")!);
-    expect(location.origin + location.pathname).toBe("https://www.instagram.com/oauth/authorize");
-    expect(location.searchParams.has("force_reauth")).toBe(false);
+  it("omite force_reauth por defecto y lo incluye cuando se solicita force_reauth=1", async () => {
+    const defaultRes = await connect({ request: new Request("https://nex.example/api/social/instagram/connect?reconnect=1") });
+    const defaultLocation = new URL(defaultRes.headers.get("location")!);
+    expect(defaultLocation.origin + defaultLocation.pathname).toBe("https://www.instagram.com/oauth/authorize");
+    expect(defaultLocation.searchParams.has("force_reauth")).toBe(false);
+
+    const forcedRes = await connect({ request: new Request("https://nex.example/api/social/instagram/connect?force_reauth=1") });
+    const forcedLocation = new URL(forcedRes.headers.get("location")!);
+    expect(forcedLocation.origin + forcedLocation.pathname).toBe("https://www.instagram.com/oauth/authorize");
+    expect(forcedLocation.searchParams.get("force_reauth")).toBe("true");
   });
 });
