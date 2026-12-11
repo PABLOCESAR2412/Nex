@@ -8,13 +8,10 @@ import {
   CONTENT_STATES,
   type ContentItem,
   type ContentState,
-  type ContentVersion,
   createContentFn,
   deleteContentFn,
   duplicateContentFn,
   listContentFn,
-  listContentVersionsFn,
-  restoreContentVersionFn,
   updateContentFn,
 } from "../lib/content";
 import {
@@ -111,8 +108,7 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
   const [progress, setProgress] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [tiktokCaption, setTikTokCaption] = useState<string | null>(null);
-  const [versions, setVersions] = useState<ContentVersion[] | null>(null);
-  const [loadingVersions, setLoadingVersions] = useState(false);
+  const [editing, setEditing] = useState(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -167,7 +163,7 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
       });
       await onChanged();
       setState((result?.state as ContentState | undefined) ?? nextState);
-      setVersions(null);
+      setEditing(false);
       setMessage("Cambios guardados.");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "No se pudieron guardar los cambios.");
@@ -289,40 +285,17 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
     }
   }
 
-  async function toggleVersions() {
-    if (versions !== null) {
-      setVersions(null);
-      return;
-    }
-    setLoadingVersions(true);
+  function cancelEdit() {
+    setTitle(item.title);
+    setDescription(item.description ?? "");
+    setScript(item.script ?? "");
+    setChannels(item.channels ?? "");
+    setBrandId(item.brand_id ?? "");
+    setState(CONTENT_STATES.includes(item.state as ContentState) ? item.state as ContentState : "borrador");
+    setScheduledAt(toDateTimeInput(item.scheduled_at));
+    setScheduleAccountId(item.publish_account_id ?? "");
+    setEditing(false);
     setMessage(null);
-    try {
-      setVersions(await listContentVersionsFn({ data: { id: item.id } }));
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "No se pudo cargar el historial de versiones.");
-    } finally {
-      setLoadingVersions(false);
-    }
-  }
-
-  async function restoreVersion(version: ContentVersion) {
-    if (!window.confirm("¿Restaurar el título, descripción, guion y canales de esta versión?")) return;
-    setSaving(true);
-    setMessage(null);
-    try {
-      await restoreContentVersionFn({ data: { id: item.id, versionId: version.id } });
-      setTitle(version.title);
-      setDescription(version.description ?? "");
-      setScript(version.script ?? "");
-      setChannels(version.channels ?? "");
-      setVersions(null);
-      await onChanged();
-      setMessage("Versión restaurada.");
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "No se pudo restaurar la versión.");
-    } finally {
-      setSaving(false);
-    }
   }
 
   async function duplicate() {
@@ -354,71 +327,112 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
 
   const assetUrl = `/api/content/${encodeURIComponent(item.id)}/asset`;
   const showScheduleAccount = (state === "programada" || !!scheduledAt) && validAccounts.length > 0;
+  const assignedBrandName = brands.find((brand) => brand.id === (brandId || item.brand_id))?.name ?? "Sin perfil asignado";
+  const scheduledDisplay = item.scheduled_at
+    ? new Date(item.scheduled_at).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" })
+    : "Sin fecha programada";
+  const scheduledAccount = item.publish_account_id
+    ? validAccounts.find((account) => account.id === item.publish_account_id)
+    : undefined;
+
   return <div className="library-editor-panel">
-    <form className="content-edit-form" onSubmit={save}>
-      <div className="content-fields">
-        <label>Título<input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required /></label>
-        <label>Estado<select value={state} onChange={(e) => setState(e.target.value as ContentState)}>{CONTENT_STATES.map((value) => <option key={value} value={value}>{stateLabels[value]}</option>)}</select></label>
-        <label>Canales previstos<input value={channels} onChange={(e) => setChannels(e.target.value)} placeholder="Instagram, TikTok…" maxLength={200} /></label>
-        <label>Fecha y hora<input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} /></label>
-        {(brands.length > 0 || item.brand_id) && (
-          <label>Perfil
-            <select value={brandId} onChange={(e) => { setBrandId(e.target.value); setScheduleAccountId(""); setPublishAccountId(""); }}>
-              <option value="">Sin perfil asignado</option>
-              {brands.map((brand) => (
-                <option key={brand.id} value={brand.id}>{brand.name}</option>
-              ))}
-            </select>
+    {!editing ? (
+      <div className="library-read-view">
+        <div className="library-read-header-actions">
+          <button className="primary-button" type="button" onClick={() => { setEditing(true); setMessage(null); }}>
+            <Icon><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></Icon>
+            <span>Editar</span>
+          </button>
+          <label className="quiet-button file-button">
+            <Icon><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m17 8-5-5-5 5" /><path d="M12 3v12" /></Icon>
+            <span>{item.asset_key ? "Reemplazar archivo" : "Adjuntar archivo"}</span>
+            <input type="file" accept="video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/webp,application/pdf" disabled={uploading || saving} onChange={(e) => { const file = e.currentTarget.files?.[0]; if (file) void upload(file); e.currentTarget.value = ""; }} />
           </label>
-        )}
-        {showScheduleAccount && (
-          <label>Publicación automática
-            <select value={scheduleAccountId} onChange={(e) => setScheduleAccountId(e.target.value)}>
-              <option value="">Solo recordatorio en calendario</option>
-              {validAccounts.map((account) => (
-                <option key={account.id} value={account.id}>{account.platform} · {accountLabel(account, accounts)} · {providerLabel(account)}</option>
-              ))}
-            </select>
-          </label>
+          <button className="quiet-button" type="button" disabled={saving || uploading || duplicating} onClick={() => void duplicate()}>
+            <Icon><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></Icon>
+            <span>{duplicating ? "Duplicando…" : "Duplicar"}</span>
+          </button>
+          <button className="quiet-button delete-content-button" type="button" disabled={saving || uploading || publishing} onClick={() => void remove()}>
+            <Icon><path d="M3 6h18" /><path d="M8 6V4h8v2" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /></Icon>
+            <span>Eliminar pieza</span>
+          </button>
+        </div>
+
+        <dl className="library-read-fields">
+          <div><dt>Título</dt><dd>{item.title}</dd></div>
+          <div><dt>Estado</dt><dd>{stateLabels[state] ?? item.state}</dd></div>
+          <div><dt>Perfil</dt><dd>{assignedBrandName}</dd></div>
+          <div><dt>Canales previstos</dt><dd>{item.channels || "Sin canales asignados"}</dd></div>
+          <div><dt>Fecha y hora</dt><dd>{scheduledDisplay}</dd></div>
+          {scheduledAccount && (
+            <div><dt>Publicación automática</dt><dd>{scheduledAccount.platform} · {accountLabel(scheduledAccount, accounts)}</dd></div>
+          )}
+        </dl>
+
+        <div className="library-read-block">
+          <h4>Descripción</h4>
+          <p>{item.description?.trim() || "Sin descripción registrada."}</p>
+        </div>
+
+        <div className="library-read-block">
+          <h4>Guion y notas de producción</h4>
+          {item.script?.trim()
+            ? <pre className="library-read-script">{item.script}</pre>
+            : <p>Aún no hay guion guardado para esta pieza.</p>}
+        </div>
+
+        {["aprobada", "publicada"].includes(item.state) && validAccounts.length > 0 && (
+          <div className="publish-social-control">
+            <label>Cuenta de destino<select value={selectedAccount?.id ?? ""} onChange={(e) => { setPublishAccountId(e.target.value); setTikTokCaption(null); setMessage(null); }} disabled={publishing}>
+              {validAccounts.length > 1 && <option value="">Selecciona una cuenta</option>}
+              {validAccounts.map((account) => <option key={account.id} value={account.id}>{account.platform} · {accountLabel(account, accounts)} · {providerLabel(account)}</option>)}
+            </select></label>
+            <button className="primary-button" type="button" disabled={!selectedAccount || saving || uploading || publishing} onClick={() => void publishVideo()}>{publishLabel}</button>
+          </div>
         )}
       </div>
-      <label className="content-description">Descripción<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={4000} rows={2} /></label>
-      <label className="content-description">Guion<textarea value={script} onChange={(e) => setScript(e.target.value)} maxLength={20000} rows={5} placeholder="Guarda aquí el guion o las notas de producción." /></label>
-      <div className="content-row-actions">
-        <button className="primary-button" type="submit" disabled={saving || uploading}>{saving ? "Guardando…" : "Guardar cambios"}</button>
-        <label className="quiet-button file-button">{item.asset_key ? "Reemplazar archivo" : "Adjuntar archivo"}<input type="file" accept="video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/webp,application/pdf" disabled={uploading || saving} onChange={(e) => { const file = e.currentTarget.files?.[0]; if (file) void upload(file); e.currentTarget.value = ""; }} /></label>
-        {["aprobada", "publicada"].includes(item.state) && validAccounts.length > 0 && <div className="publish-social-control">
-          <label>Cuenta de destino<select value={selectedAccount?.id ?? ""} onChange={(e) => { setPublishAccountId(e.target.value); setTikTokCaption(null); setMessage(null); }} disabled={publishing}>
-            {validAccounts.length > 1 && <option value="">Selecciona una cuenta</option>}
-            {validAccounts.map((account) => <option key={account.id} value={account.id}>{account.platform} · {accountLabel(account, accounts)} · {providerLabel(account)}</option>)}
-          </select></label>
-          <button className="quiet-button" type="button" disabled={!selectedAccount || saving || uploading || publishing} onClick={() => void publishVideo()}>{publishLabel}</button>
-        </div>}
-        <button className="quiet-button" type="button" disabled={saving || uploading || duplicating} onClick={() => void duplicate()}>{duplicating ? "Duplicando…" : "Duplicar"}</button>
-        <button className="quiet-button" type="button" disabled={loadingVersions} onClick={() => void toggleVersions()}>{loadingVersions ? "Cargando…" : versions !== null ? "Ocultar versiones" : "Versiones"}</button>
-        <button className="quiet-button delete-content-button" type="button" disabled={saving || uploading || publishing} onClick={() => void remove()}>Eliminar pieza</button>
-      </div>
-    </form>
+    ) : (
+      <form className="content-edit-form" onSubmit={save}>
+        <div className="content-fields">
+          <label>Título<input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required /></label>
+          <label>Estado<select value={state} onChange={(e) => setState(e.target.value as ContentState)}>{CONTENT_STATES.map((value) => <option key={value} value={value}>{stateLabels[value]}</option>)}</select></label>
+          <label>Canales previstos<input value={channels} onChange={(e) => setChannels(e.target.value)} placeholder="Instagram, TikTok…" maxLength={200} /></label>
+          <label>Fecha y hora<input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} /></label>
+          {(brands.length > 0 || item.brand_id) && (
+            <label>Perfil
+              <select value={brandId} onChange={(e) => { setBrandId(e.target.value); setScheduleAccountId(""); setPublishAccountId(""); }}>
+                <option value="">Sin perfil asignado</option>
+                {brands.map((brand) => (
+                  <option key={brand.id} value={brand.id}>{brand.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {showScheduleAccount && (
+            <label>Publicación automática
+              <select value={scheduleAccountId} onChange={(e) => setScheduleAccountId(e.target.value)}>
+                <option value="">Solo recordatorio en calendario</option>
+                {validAccounts.map((account) => (
+                  <option key={account.id} value={account.id}>{account.platform} · {accountLabel(account, accounts)} · {providerLabel(account)}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        <label className="content-description">Descripción<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={4000} rows={3} /></label>
+        <label className="content-description">Guion<textarea value={script} onChange={(e) => setScript(e.target.value)} maxLength={20000} rows={7} placeholder="Guarda aquí el guion o las notas de producción." /></label>
+        <div className="content-row-actions">
+          <button className="primary-button" type="submit" disabled={saving || uploading}>{saving ? "Guardando…" : "Guardar cambios"}</button>
+          <button className="quiet-button" type="button" disabled={saving || uploading} onClick={cancelEdit}>Cancelar</button>
+        </div>
+      </form>
+    )}
     {needsProfileIsolationNotice && (
       <p className="content-feedback">Asigna un perfil a la pieza y a la cuenta para aislar y publicar.</p>
     )}
     {item.schedule_error && <p className="content-feedback" role="alert">Programación: {item.schedule_error}</p>}
     {uploading && <div className="upload-progress" role="status"><progress value={progress} max={100} />Subiendo archivo… {progress}%</div>}
     {message && <p className="content-feedback" role="status">{message}</p>}
-    {versions !== null && (
-      <div className="content-versions" aria-label="Historial de versiones">
-        {versions.length === 0 ? <p className="settings-hint">Aún no hay versiones anteriores guardadas.</p> : (
-          <ul className="schedule-list">
-            {versions.map((v) => (
-              <li className="schedule-row" key={v.id}>
-                <div className="schedule-title"><strong>{v.title}</strong><small>{parseUtcDate(v.created_at).toLocaleString("es-EC")}</small></div>
-                <button className="quiet-button" type="button" disabled={saving} onClick={() => void restoreVersion(v)}>Restaurar</button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    )}
     {tiktokCaption && <label className="content-edit-form content-description">Texto para TikTok<textarea readOnly rows={3} value={tiktokCaption} /></label>}
     {item.asset_key && <div className="content-asset">
       {item.asset_content_type?.startsWith("video/") ? <video src={assetUrl} controls preload="metadata" /> : item.asset_content_type?.startsWith("image/") ? <a href={assetUrl} target="_blank" rel="noreferrer"><img src={assetUrl} alt={item.asset_name ?? item.title} /></a> : <a href={assetUrl}>{item.asset_name ?? "Abrir archivo"}</a>}
@@ -633,9 +647,15 @@ function LibraryContent() {
       </label>
     </div>
     <div className="library-workspace">
-    <PageSection className="library-main-column" title={searchQuery ? "Resultados de búsqueda" : "Material reciente"} detail={searchQuery ? `Coincidencias para “${searchQuery}”.` : sortDetail}>
+    <PageSection
+      className="library-main-column"
+      title={searchQuery ? "Resultados de búsqueda" : "Material reciente"}
+      detail={searchQuery
+        ? `${LIBRARY_FILTER_LABELS[activeFilter]} · ${visibleItems.length} ${visibleItems.length === 1 ? "coincidencia" : "coincidencias"} para “${searchQuery}” · ${sortDetail}`
+        : `${LIBRARY_FILTER_LABELS[activeFilter]} · ${visibleItems.length} ${visibleItems.length === 1 ? "pieza" : "piezas"} · ${sortDetail}`}
+    >
       {loading ? <SkeletonRows count={3} label="Cargando biblioteca" /> : (
-        <ul className="library-list">
+        <ul className="library-card-grid">
           {visibleItems.length === 0 && <li className="content-empty">{emptyMessage}</li>}
           {visibleItems.map((item) => {
             const isExpanded = expandedId === item.id;
@@ -646,28 +666,35 @@ function LibraryContent() {
             const scheduledLabel = item.scheduled_at
               ? new Date(item.scheduled_at).toLocaleString("es-EC", { dateStyle: "medium", timeStyle: "short" })
               : "Sin fecha";
-            const openItem = () => setExpandedId(item.id);
+            const isVideo = Boolean(item.asset_key && item.asset_content_type?.startsWith("video/"));
+            const isImage = Boolean(item.asset_key && item.asset_content_type?.startsWith("image/"));
+            const formatLabel = isVideo ? "VIDEO" : isImage ? "IMAGEN" : item.asset_key ? "ARCHIVO" : "GUION";
+            const cardAssetUrl = `/api/content/${encodeURIComponent(item.id)}/asset`;
             return (
-              <li
-                className={`library-row library-row-compact library-row-clickable${isExpanded ? " is-expanded" : ""}`}
-                key={item.id}
-                role="button"
-                tabIndex={0}
-                aria-haspopup="dialog"
-                aria-label={`Abrir ${item.title}`}
-                onClick={openItem}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    openItem();
-                  }
-                }}
-              >
-                <div className="library-compact-summary">
-                  <div className="asset-monogram" aria-hidden="true"><span>{item.asset_content_type?.startsWith("image/") ? "I" : item.asset_content_type?.startsWith("video/") ? "V" : "N"}</span></div>
-                  <div className="library-main">
-                    <div className="library-title-line">
-                      <h3>{item.title}</h3>
+              <li className="library-card-item" key={item.id}>
+                <button
+                  type="button"
+                  className={`library-card${isExpanded ? " is-expanded" : ""}`}
+                  aria-haspopup="dialog"
+                  aria-label={`Abrir ${item.title}`}
+                  onClick={() => setExpandedId(item.id)}
+                >
+                  <div className="library-card-cover">
+                    {isImage ? (
+                      <img src={cardAssetUrl} alt={item.asset_name ?? item.title} loading="lazy" />
+                    ) : isVideo ? (
+                      <video src={cardAssetUrl} muted preload="metadata" />
+                    ) : (
+                      <div className="library-card-placeholder" aria-hidden="true">
+                        <Icon><path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2Z" /></Icon>
+                      </div>
+                    )}
+                    <span className="library-card-format">{formatLabel}</span>
+                    {item.asset_size ? <span className="library-card-size">{formatFileSize(item.asset_size)}</span> : null}
+                  </div>
+                  <div className="library-card-body">
+                    <div className="library-card-badges">
+                      <span className="library-state"><i className="state-mark" aria-hidden="true" />{stateLabels[item.state as ContentState] ?? item.state}</span>
                       {brand && (
                         <span className="brand-chip">
                           {brand.color && <i style={{ background: brand.color }} aria-hidden="true" />}
@@ -676,15 +703,15 @@ function LibraryContent() {
                       )}
                       {!item.asset_key && <span className="library-warning">Sin archivo</span>}
                     </div>
-                    <div className="library-compact-meta">
-                      <span className="library-state"><i className="state-mark" aria-hidden="true" />{stateLabels[item.state as ContentState] ?? item.state}</span>
+                    <h3>{item.title}</h3>
+                    <p className="library-card-excerpt">{item.description?.trim() || item.script?.trim() || "Sin descripción ni guion todavía."}</p>
+                    <div className="library-card-footer">
                       <span>{scheduledLabel}</span>
                       {targetAccount && <span>{targetAccount.handle}</span>}
                       <span>{formatRelativeUpdated(item.updated_at)}</span>
                     </div>
                   </div>
-                  <span className="library-row-open-hint" aria-hidden="true">Editar ›</span>
-                </div>
+                </button>
               </li>
             );
           })}

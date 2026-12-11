@@ -67,7 +67,8 @@ function SocialAccountRow({
           </div>
           {reconnectHref && (
             <a href={reconnectHref} className="quiet-button account-alert-action" aria-label={`Volver a conectar ${label} en ${account.platform}`}>
-              Volver a conectar
+              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+              <span>Volver a conectar</span>
             </a>
           )}
         </div>
@@ -91,7 +92,8 @@ function SocialAccountRow({
           </select>
           {account.status !== "desconectada" && (
             <button className="quiet-button" type="button" disabled={busy} onClick={onVerify}>
-              {verifying ? "Verificando…" : "Verificar"}
+              <Icon><path d="M20 6 9 17l-5-5" /></Icon>
+              <span>{verifying ? "Verificando…" : "Verificar"}</span>
             </button>
           )}
           {actions}
@@ -423,11 +425,15 @@ function AccountsContent() {
               onVerify={() => void verifyAccount(account, label)}
               actions={(connected || showReconnectInRow) && <>
                 {showReconnectInRow && (
-                  <a href={reconnectUrl} className="quiet-button" aria-label={`Volver a conectar ${label} en ${platform}`}>Volver a conectar</a>
+                  <a href={reconnectUrl} className="quiet-button" aria-label={`Volver a conectar ${label} en ${platform}`}>
+                    <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+                    <span>Volver a conectar</span>
+                  </a>
                 )}
                 {connected && (
                   <button className="quiet-button account-danger-button" type="button" disabled={busy} onClick={() => void disconnectAccount(account, label)}>
-                    {disconnecting === account.id ? "Desconectando…" : `Desconectar ${label}`}
+                    <Icon><path d="M18.36 6.64a9 9 0 1 1-12.73 0" /><path d="M12 2v10" /></Icon>
+                    <span>{disconnecting === account.id ? "Desconectando…" : `Desconectar ${label}`}</span>
                   </button>
                 )}
               </>}

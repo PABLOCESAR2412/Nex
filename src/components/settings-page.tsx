@@ -1,10 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { regenerateRecoveryCodesFn, updatePasswordFn } from "../lib/auth";
-import { archiveBrandFn, createBrandFn, updateBrandFn, type Brand } from "../lib/brands";
-import { useBrands } from "./brand-context";
 import { Icon, PageIntro, StudioShell } from "./studio-shell";
-import { SkeletonRows } from "./loading-skeletons";
 import { PageSection } from "./studio-ui";
 import { listRegisteredUsersFn, type RegisteredUsersResult } from "../lib/user-admin-client";
 
@@ -62,138 +59,6 @@ export function DeploymentsPage() {
     <PageIntro title="Despliegues" subtitle="Próximamente: esta sección está en preparación." />
     <section className="deferred-panel"><span className="aside-orbit"><Icon><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" /></Icon></span><h2>Lo veremos más adelante</h2><p>Por ahora Nex se enfoca en organizar el contenido y conectar tus redes sociales. Aquí aparecerán datos reales cuando activemos esta parte.</p><Link className="primary-button" to="/cuentas">Ir a cuentas sociales</Link></section>
   </StudioShell>;
-}
-
-function StudioProfilesSection() {
-  const { brands, loading, refreshBrands } = useBrands();
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editDescription, setEditDescription] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-
-  async function handleCreate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmedName = name.trim();
-    if (!trimmedName) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await createBrandFn({ data: { name: trimmedName, description: description.trim() || undefined } });
-      setName("");
-      setDescription("");
-      await refreshBrands();
-      setNotice("Perfil de estudio creado.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No se pudo crear el perfil.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function startEdit(brand: Brand) {
-    setEditingId(brand.id);
-    setEditName(brand.name);
-    setEditDescription(brand.description ?? "");
-    setError(null);
-    setNotice(null);
-  }
-
-  async function handleSaveEdit(event: FormEvent<HTMLFormElement>, id: string) {
-    event.preventDefault();
-    const trimmedName = editName.trim();
-    if (!trimmedName) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await updateBrandFn({ data: { id, name: trimmedName, description: editDescription.trim() || null } });
-      setEditingId(null);
-      await refreshBrands();
-      setNotice("Perfil de estudio actualizado.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No se pudo actualizar el perfil.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleArchive(brand: Brand) {
-    if (!window.confirm(`¿Archivar el perfil “${brand.name}”? Sus piezas y cuentas se conservarán sin perfil asignado.`)) return;
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await archiveBrandFn({ data: { id: brand.id } });
-      if (editingId === brand.id) setEditingId(null);
-      await refreshBrands();
-      setNotice("Perfil de estudio archivado.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "No se pudo archivar el perfil.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <PageSection title="Perfiles de estudio" detail="Organiza y aísla tus piezas de contenido, programación y cuentas sociales por marca o proyecto.">
-    {error && <p className="content-feedback" role="alert">{error}</p>}
-    {notice && <p className="content-feedback">{notice}</p>}
-    {loading ? <SkeletonRows count={2} label="Cargando perfiles de estudio" variant="compact" />
-      : brands.length === 0 ? <p className="content-empty">Todavía no has creado perfiles de estudio. Usa el formulario para añadir el primero.</p>
-        : brands.map((brand) => (
-          <div className="preference-row" key={brand.id}>
-            {editingId === brand.id ? (
-              <form className="content-edit-form" style={{ width: "100%" }} onSubmit={(event) => void handleSaveEdit(event, brand.id)}>
-                <div className="content-fields">
-                  <label>
-                    Nombre
-                    <input value={editName} maxLength={80} required disabled={busy} onChange={(event) => setEditName(event.target.value)} />
-                  </label>
-                  <label>
-                    Descripción
-                    <input value={editDescription} maxLength={300} disabled={busy} onChange={(event) => setEditDescription(event.target.value)} />
-                  </label>
-                </div>
-                <div className="content-row-actions">
-                  <button className="primary-button" type="submit" disabled={busy}>Guardar</button>
-                  <button className="quiet-button" type="button" disabled={busy} onClick={() => setEditingId(null)}>Cancelar</button>
-                </div>
-              </form>
-            ) : (
-              <>
-                <div>
-                  <strong>{brand.name}</strong>
-                  {brand.description && <p>{brand.description}</p>}
-                  <p>{brand.content_count} {brand.content_count === 1 ? "pieza" : "piezas"} · {brand.account_count} {brand.account_count === 1 ? "cuenta" : "cuentas"}</p>
-                </div>
-                <div className="content-row-actions">
-                  <button className="quiet-button" type="button" disabled={busy} onClick={() => startEdit(brand)}>Editar</button>
-                  <button className="quiet-button delete-content-button" type="button" disabled={busy} onClick={() => void handleArchive(brand)}>Archivar</button>
-                </div>
-              </>
-            )}
-          </div>
-        ))}
-    <form className="content-edit-form" style={{ marginTop: 18 }} onSubmit={(event) => void handleCreate(event)}>
-      <div className="content-fields">
-        <label>
-          Nuevo perfil
-          <input placeholder="Nombre del perfil o marca" value={name} maxLength={80} required disabled={busy} onChange={(event) => setName(event.target.value)} />
-        </label>
-        <label>
-          Descripción (opcional)
-          <input placeholder="Descripción breve" value={description} maxLength={300} disabled={busy} onChange={(event) => setDescription(event.target.value)} />
-        </label>
-      </div>
-      <div className="content-row-actions">
-        <button className="primary-button" type="submit" disabled={busy}>Crear perfil</button>
-      </div>
-    </form>
-  </PageSection>;
 }
 
 function SecuritySection() {
@@ -477,8 +342,7 @@ function AppearanceSection() {
 
 export function SettingsPage() {
   return <StudioShell active="ajustes">
-    <PageIntro title="Ajustes" subtitle="Perfiles de estudio, seguridad, conexión y apariencia de tu estudio." />
-    <StudioProfilesSection />
+    <PageIntro title="Ajustes" subtitle="Seguridad, conexión y apariencia de tu estudio." />
     <SecuritySection />
     <AppearanceSection />
     <PageSection title="Redes sociales" detail="Administra tus conexiones oficiales de Instagram y TikTok.">

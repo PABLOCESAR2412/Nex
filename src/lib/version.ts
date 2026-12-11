@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.7.6";
+export const APP_VERSION = "0.8.6";
 
 export type ReleaseNote = {
   version: string;
@@ -17,6 +17,17 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.8.6",
+    date: "2026-12-11",
+    summary: "Biblioteca en tarjetas Stitch, Ficha de recurso en modo lectura, menú de usuario y limpieza de Inicio/Ajustes.",
+    changes: [
+      "Biblioteca renovada en cuadrícula de tarjetas clicables sin subrayado en hover y cabecera Material reciente consistente en cada filtro.",
+      "Ficha de recurso ampliada al doble de ancho con modo lectura por defecto y botón Editar para habilitar cambios.",
+      "Menú de usuario clicable en el pie de la barra lateral, selector de Perfil simplificado e iconos SVG en botones de Cuentas.",
+      "Eliminadas las secciones redundantes de Perfiles aislados en Inicio y Perfiles de estudio en Ajustes.",
+    ],
+  },
   {
     version: "0.7.6",
     date: "2026-12-11",

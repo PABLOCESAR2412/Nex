@@ -308,7 +308,7 @@ function BrandBreadcrumbSelect() {
   if (brands.length === 0) return null;
   return (
     <div className="sidebar-profile-switcher">
-      <label className="sidebar-profile-label" htmlFor="sidebar-brand-select">Perfil activo</label>
+      <label className="sidebar-profile-label" htmlFor="sidebar-brand-select">Perfil</label>
       <select
         id="sidebar-brand-select"
         aria-label="Marca activa"
@@ -331,8 +331,10 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
   const [search, setSearch] = useState("");
   const [showMcp, setShowMcp] = useState(false);
   const [showChangelog, setShowChangelog] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const syncTheme = () => {
@@ -377,6 +379,24 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
       window.removeEventListener("appinstalled", onAppInstalled);
     };
   }, []);
+
+  useEffect(() => {
+    if (!userMenuOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setUserMenuOpen(false);
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setUserMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [userMenuOpen]);
 
   async function handleInstallApp() {
     if (!installPrompt) return;
@@ -436,10 +456,52 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
           <span className="sidebar-sync-dot" aria-hidden="true" />
           <span>Sincronizado</span>
         </div>
-        <div className="user-profile">
-          <span className="avatar">{(user.name?.trim()[0] ?? user.email[0] ?? "N").toUpperCase()}</span>
-          <span className="user-profile-copy"><strong>{user.name || user.email.split("@")[0]}</strong><small><i />Sesión activa · {user.email}</small></span>
-          <button className="profile-logout" type="button" onClick={() => void handleLogout()} title="Cerrar sesión" aria-label="Cerrar sesión"><Icon><path d="M10 17l5-5-5-5M15 12H3M21 19V5a2 2 0 0 0-2-2h-5" /></Icon></button>
+        <div className="user-menu-anchor" ref={userMenuRef}>
+          {userMenuOpen && (
+            <div className="user-menu-popover" role="menu" aria-label="Opciones de perfil">
+              <Link className="user-menu-item" to="/ajustes" role="menuitem" onClick={() => setUserMenuOpen(false)}>
+                <Icon><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" /><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.8-.6a8 8 0 0 1-1.5.9l-.4 1.9h-2.8l-.4-1.9a8 8 0 0 1-1.5-.9l-1.8.6-1.4-2.4 1.4-1.1a7.4 7.4 0 0 1 0-1.8l-1.4-1.1 1.4-2.4 1.8.6a8 8 0 0 1 1.5-.9l.4-1.9h2.8l.4 1.9a8 8 0 0 1 1.5.9l1.8-.6 1.4 2.4-1.4 1.1a7.4 7.4 0 0 1 0 1.7Z" transform="translate(-2 -2)" /></Icon>
+                <span>Ajustes de cuenta</span>
+              </Link>
+              <Link className="user-menu-item" to="/ajustes" role="menuitem" onClick={() => setUserMenuOpen(false)}>
+                <Icon><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Icon>
+                <span>Seguridad y contraseña</span>
+              </Link>
+              <button
+                type="button"
+                className="user-menu-item"
+                role="menuitem"
+                onClick={() => {
+                  changeTheme();
+                  setUserMenuOpen(false);
+                }}
+              >
+                <Icon><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></Icon>
+                <span>{theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}</span>
+              </button>
+              <button
+                type="button"
+                className="user-menu-item user-menu-item-danger"
+                role="menuitem"
+                onClick={() => void handleLogout()}
+              >
+                <Icon><path d="M10 17l5-5-5-5M15 12H3M21 19V5a2 2 0 0 0-2-2h-5" /></Icon>
+                <span>Cerrar sesión</span>
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            className="user-profile user-profile-trigger"
+            aria-expanded={userMenuOpen}
+            aria-haspopup="menu"
+            aria-label="Opciones de cuenta y sesión"
+            onClick={() => setUserMenuOpen((open) => !open)}
+          >
+            <span className="avatar">{(user.name?.trim()[0] ?? user.email[0] ?? "N").toUpperCase()}</span>
+            <span className="user-profile-copy"><strong>{user.name || user.email.split("@")[0]}</strong><small><i />Sesión activa · {user.email}</small></span>
+            <Icon className="icon user-profile-chevron"><path d="m7 15 5-5 5 5" /></Icon>
+          </button>
         </div>
         {installPrompt && (
           <button className="install-app-button" type="button" onClick={() => void handleInstallApp()}>

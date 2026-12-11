@@ -127,13 +127,10 @@ describe("Nex views smoke", () => {
 
     renderRoute("/");
     expect(await screen.findByRole("heading", { level: 1, name: "Centro de control" })).toBeInTheDocument();
-    const grid = screen.getByRole("region", { name: "Perfiles aislados" });
-    expect(within(grid).getByRole("heading", { name: "Estudio Norte" })).toBeInTheDocument();
-    expect(within(grid).getByRole("heading", { name: "Café Sur" })).toBeInTheDocument();
-    expect(within(grid).getByText("IG")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Perfiles aislados" })).not.toBeInTheDocument();
 
-    const enterButtons = within(grid).getAllByRole("button", { name: "Entrar al perfil" });
-    fireEvent.click(enterButtons[0]);
+    const brandSelect = await screen.findByRole("combobox", { name: "Marca activa" });
+    fireEvent.change(brandSelect, { target: { value: "brand-1" } });
 
     expect(await screen.findByRole("heading", { level: 1, name: "Estudio Norte" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Volver al centro de control" })).toBeInTheDocument();
@@ -301,8 +298,9 @@ describe("Nex views smoke", () => {
       }));
       expect(confirm).toHaveBeenCalledTimes(2);
       expect(screen.getByRole("button", { name: "Duplicar" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Versiones" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Editar" })).toBeInTheDocument();
 
+      fireEvent.click(screen.getByRole("button", { name: "Editar" }));
       fireEvent.change(screen.getByRole("combobox", { name: "Perfil" }), { target: { value: "" } });
       expect(screen.getByText("Asigna un perfil a la pieza y a la cuenta para aislar y publicar.")).toBeInTheDocument();
     } finally {
@@ -401,10 +399,10 @@ describe("Nex views smoke", () => {
     expect(screen.queryByText("Video Sur")).not.toBeInTheDocument();
     expect(listContentFn).toHaveBeenCalledWith({ data: { brandId: "brand-1" } });
   });
-  it("opens the editor modal when clicking a library row and closes on Escape", async () => {
+  it("opens the Ficha de recurso in read mode when clicking a library card, switches to edit on Editar, and closes on Escape", async () => {
     vi.mocked(listContentFn).mockResolvedValue([{
-      id: "c-edit", brand_id: null, title: "Pieza editable", description: null, script: null, type: "video",
-      state: "borrador", channels: null, asset_key: null, asset_name: null, asset_content_type: null, asset_size: null,
+      id: "c-edit", brand_id: null, title: "Pieza editable", description: "Resumen inicial", script: "Guion inicial", type: "video",
+      state: "borrador", channels: "Instagram", asset_key: null, asset_name: null, asset_content_type: null, asset_size: null,
       scheduled_at: null, publish_account_id: null, schedule_status: null, schedule_error: null,
       created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-06T10:00:00Z",
     }]);
@@ -414,7 +412,14 @@ describe("Nex views smoke", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Abrir Pieza editable" }));
     const dialog = await screen.findByRole("dialog", { name: "Pieza editable" });
+    expect(within(dialog).getByText("Resumen inicial")).toBeInTheDocument();
+    expect(within(dialog).getByText("Guion inicial")).toBeInTheDocument();
+    expect(within(dialog).queryByRole("textbox", { name: "Título" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Editar" }));
     expect(within(dialog).getByRole("textbox", { name: "Título" })).toHaveValue("Pieza editable");
+    expect(within(dialog).getByRole("button", { name: "Guardar cambios" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Cancelar" })).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -462,17 +467,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.7.6 below the user profile and opens the changelog dialog on click", async () => {
+  it("shows app version v0.8.6 below the user profile and opens the changelog dialog on click", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.7.6" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.8.6" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.7.6");
+    expect(versionButton).toHaveTextContent("v0.8.6");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.7.6").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Conexión OAuth de Instagram sin force_reauth por defecto para conservar la sesión activa.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.7.5")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.8.6").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Biblioteca en tarjetas Stitch, Ficha de recurso en modo lectura, menú de usuario y limpieza de Inicio/Ajustes.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.7.6")).toBeInTheDocument();
     expect(within(dialog).getByText("Selector de perfiles en barra lateral, mejoras de tema claro/oscuro, UX de Cuentas y modal de Biblioteca.")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.2.3")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.3")).toBeInTheDocument();
@@ -515,7 +520,7 @@ describe("Nex views smoke", () => {
     renderRoute("/");
     expect(await screen.findByRole("alert")).toHaveTextContent("Fallo temporal");
 
-    fireEvent.click(screen.getByRole("button", { name: "Entrar al perfil" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Marca activa" }), { target: { value: "brand-1" } });
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
   it("filters out unsafe metric permalinks on home while preserving https links", async () => {
@@ -631,5 +636,14 @@ describe("Nex views smoke", () => {
     const drawer = await screen.findByRole("complementary", { name: "Detalle de publicación" });
     expect(within(drawer).getByText("Detalle completo del reel")).toBeInTheDocument();
     expect(within(drawer).getByRole("link", { name: "Editar en Biblioteca" })).toBeInTheDocument();
+  });
+  it("opens the sidebar user menu popover with profile and logout actions", async () => {
+    renderRoute("/");
+    const trigger = await screen.findByRole("button", { name: "Opciones de cuenta y sesión" });
+    fireEvent.click(trigger);
+
+    const menu = await screen.findByRole("menu", { name: "Opciones de perfil" });
+    expect(within(menu).getByRole("menuitem", { name: "Ajustes de cuenta" })).toHaveAttribute("href", "/ajustes");
+    expect(within(menu).getByRole("menuitem", { name: "Cerrar sesión" })).toBeInTheDocument();
   });
 });
