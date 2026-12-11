@@ -29,7 +29,7 @@ type Job = {
   created_at: string;
 };
 
-const after = (milliseconds: number) => new Date(Date.now() + milliseconds).toISOString();
+const after = (milliseconds: number, now = Date.now()) => new Date(now + milliseconds).toISOString();
 const approvedStates = ["aprobada", "publicada"];
 const videoTypes = ["video/mp4", "video/quicktime", "video/webm"];
 
@@ -118,19 +118,19 @@ export const findTikTokAccount = createServerOnlyFn((userId: string, accountId: 
     .bind(accountId, userId).first<Account>();
 });
 
-export const tikTokAccessToken = createServerOnlyFn(async (userId: string, account: Account) => {
+export const tikTokAccessToken = createServerOnlyFn(async (userId: string, account: Account, now = Date.now()) => {
   if (!account.token_ciphertext || !account.token_iv) throw new Error("Vuelve a conectar la cuenta de TikTok.");
   const saved = JSON.parse(await decryptTikTokToken(account.token_ciphertext, account.token_iv)) as {
     accessToken: string; refreshToken: string; refreshExpiresAt: string;
   };
-  if (account.token_expires_at && account.token_expires_at > after(30_000)) return saved.accessToken;
-  if (saved.refreshExpiresAt <= after(0)) throw new Error("La autorización venció. Vuelve a conectar TikTok.");
+  if (account.token_expires_at && account.token_expires_at > after(30_000, now)) return saved.accessToken;
+  if (saved.refreshExpiresAt <= after(0, now)) throw new Error("La autorización venció. Vuelve a conectar TikTok.");
 
   const db = getDb();
-  const lease = after(60_000);
+  const lease = after(60_000, now);
   const lock = await db.prepare(`UPDATE social_accounts SET tiktok_refresh_lock = ? WHERE id = ? AND user_id = ?
       AND token_ciphertext = ? AND (tiktok_refresh_lock IS NULL OR tiktok_refresh_lock <= ?)`)
-    .bind(lease, account.id, userId, account.token_ciphertext, after(0)).run();
+    .bind(lease, account.id, userId, account.token_ciphertext, after(0, now)).run();
   if (!lock.meta.changes) throw new Error("La autorización de TikTok se está actualizando. Inténtalo de nuevo en unos segundos.");
 
   try {

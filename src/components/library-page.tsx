@@ -444,32 +444,30 @@ function ContentEditorDialog({
   useDialogFocusTrap(dialogRef, onClose);
 
   return (
-    <div
-      className="dialog-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+    <aside
+      ref={dialogRef}
+      className="library-inspector-drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="library-dialog-title"
     >
-      <section
-        ref={dialogRef}
-        className="mcp-dialog library-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="library-dialog-title"
-      >
-        <div className="mcp-dialog-heading">
-          <div>
-            <h2 id="library-dialog-title">{item.title}</h2>
-            <p>{stateLabels[item.state as ContentState] ?? item.state} · {formatRelativeUpdated(item.updated_at)}</p>
-          </div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label="Cerrar">
-            <Icon><path d="m6 6 12 12M18 6 6 18" /></Icon>
-          </button>
+      <div className="library-inspector-head">
+        <div>
+          <span className="library-inspector-eyebrow">FICHA DE RECURSO</span>
+          <h2 id="library-dialog-title">{item.title}</h2>
+          <p>{stateLabels[item.state as ContentState] ?? item.state} · {formatRelativeUpdated(item.updated_at)}</p>
         </div>
-        <ContentEditor item={item} accounts={accounts} onChanged={onChanged} onDeleted={onDeleted} />
-      </section>
-    </div>
+        <button className="icon-button" type="button" onClick={onClose} aria-label="Cerrar">
+          <Icon><path d="m6 6 12 12M18 6 6 18" /></Icon>
+        </button>
+      </div>
+      <div className="library-inspector-meta-grid">
+        <div><span>ESTADO</span><strong>{stateLabels[item.state as ContentState] ?? item.state}</strong></div>
+        <div><span>ARCHIVO</span><strong>{item.asset_size ? formatFileSize(item.asset_size) : "Sin adjunto"}</strong></div>
+        <div><span>CANAL</span><strong>{item.channels || "Sin definir"}</strong></div>
+      </div>
+      <ContentEditor item={item} accounts={accounts} onChanged={onChanged} onDeleted={onDeleted} />
+    </aside>
   );
 }
 
@@ -634,7 +632,8 @@ function LibraryContent() {
         </select>
       </label>
     </div>
-    <PageSection title={searchQuery ? "Resultados de búsqueda" : "Material reciente"} detail={searchQuery ? `Coincidencias para “${searchQuery}”.` : sortDetail}>
+    <div className="library-workspace">
+    <PageSection className="library-main-column" title={searchQuery ? "Resultados de búsqueda" : "Material reciente"} detail={searchQuery ? `Coincidencias para “${searchQuery}”.` : sortDetail}>
       {loading ? <SkeletonRows count={3} label="Cargando biblioteca" /> : (
         <ul className="library-list">
           {visibleItems.length === 0 && <li className="content-empty">{emptyMessage}</li>}
@@ -710,6 +709,7 @@ function LibraryContent() {
         />
       );
     })()}
+    </div>
     <div className="library-footnote"><span>{visibleItems.length} piezas{searchQuery || activeFilter !== "todas" ? " mostradas" : ""}</span><span>Tu biblioteca · archivos privados.</span></div>
   </>;
 }

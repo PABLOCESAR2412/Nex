@@ -378,7 +378,7 @@ export const verifySocialAccount = createServerOnlyFn(
         token_iv: account.token_iv,
         token_expires_at: account.token_expires_at,
       };
-      const token = await tikTokAccessToken(userId, tikTokAccount);
+      const token = await tikTokAccessToken(userId, tikTokAccount, now);
       const profile = await getTikTokProfile(token);
       if (profile.open_id !== account.external_account_id) {
         return await recordError(new Error("La cuenta devuelta por TikTok no coincide."), "La cuenta devuelta por TikTok no coincide.");

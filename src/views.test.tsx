@@ -462,17 +462,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.5.4 below the user profile and opens the changelog dialog on click", async () => {
+  it("shows app version v0.6.4 below the user profile and opens the changelog dialog on click", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.5.4" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.6.4" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.5.4");
+    expect(versionButton).toHaveTextContent("v0.6.4");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.5.4").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Aviso previo de actualización disponible con opción de aplazar 20 minutos.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.5.3")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.6.4").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Rediseño integral fiel a Stitch en Inicio, Biblioteca, Calendario, Cuentas y barra lateral.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.5.4")).toBeInTheDocument();
     expect(within(dialog).getByText("Selector de perfiles en barra lateral, mejoras de tema claro/oscuro, UX de Cuentas y modal de Biblioteca.")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.2.3")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.3")).toBeInTheDocument();
@@ -615,5 +615,21 @@ describe("Nex views smoke", () => {
 
     fireEvent.click(within(banner).getByRole("button", { name: "Más tarde" }));
     expect(onLater).toHaveBeenCalledTimes(1);
+  });
+  it("opens Detalle de publicación drawer in calendar when selecting a scheduled item", async () => {
+    vi.mocked(listContentFn).mockResolvedValue([{
+      id: "cal-1", brand_id: null, title: "Lanzamiento Stitch", description: "Detalle completo del reel", script: null, type: "video",
+      state: "programada", channels: "Instagram", asset_key: "k1", asset_name: "stitch.mp4", asset_content_type: "video/mp4", asset_size: 2048,
+      scheduled_at: new Date().toISOString(), publish_account_id: null, schedule_status: null, schedule_error: null,
+      created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-10T10:00:00Z",
+    }]);
+
+    renderRoute("/calendario");
+    const eventItems = await screen.findAllByText("Lanzamiento Stitch");
+    fireEvent.click(eventItems[0]);
+
+    const drawer = await screen.findByRole("complementary", { name: "Detalle de publicación" });
+    expect(within(drawer).getByText("Detalle completo del reel")).toBeInTheDocument();
+    expect(within(drawer).getByRole("link", { name: "Editar en Biblioteca" })).toBeInTheDocument();
   });
 });

@@ -292,9 +292,10 @@ function HomeContent() {
       </section>
     </div>
 
-    <section className="calendar-section home-secondary-column" id="calendario" aria-labelledby="calendar-title">
+    <div className="home-secondary-column">
+    <section className="calendar-section" id="calendario" aria-labelledby="calendar-title">
       <div className="calendar-heading">
-        <div><h2 id="calendar-title">Esta semana</h2><p>Tu ritmo de publicación.</p></div>
+        <div><p className="home-eyebrow-small">CRONOGRAMA</p><h2 id="calendar-title">Esta semana</h2><p>Tu ritmo de publicación.</p></div>
         <div className="week-controls"><span>{weekStart.toLocaleDateString("es-EC", { day: "numeric", month: "short" })} — {days[6].date.toLocaleDateString("es-EC", { day: "numeric", month: "short" })}</span><Link className="text-link" to="/calendario">Abrir</Link></div>
       </div>
       <ol className="week-grid" aria-label="Calendario semanal de publicaciones" aria-busy={loading}>
@@ -306,6 +307,30 @@ function HomeContent() {
         </li>)}
       </ol>
     </section>
+
+    <section className="home-infra-card" aria-label="Estado de conexiones">
+      <div className="home-infra-head">
+        <span>CANALES &amp; SINCRONIZACIÓN</span>
+        <span className="home-live-badge"><i aria-hidden="true" />LIVE</span>
+      </div>
+      <div className="home-infra-row">
+        <div>
+          <strong>Cuentas conectadas</strong>
+          <small>{activeBrand ? `Aislado en ${activeBrand.name}` : "Todos los perfiles"}</small>
+        </div>
+        <span className="home-infra-pill">
+          {accounts.filter((a) => (!activeBrandId || a.brand_id === activeBrandId) && a.status === "conectada").length} activas
+        </span>
+      </div>
+      <div className="home-infra-row">
+        <div>
+          <strong>Publicación directa</strong>
+          <small>Instagram Reels · TikTok Inbox</small>
+        </div>
+        <Link className="home-infra-link" to="/cuentas">Gestionar</Link>
+      </div>
+    </section>
+    </div>
     </div>
 
     {visibleOverview.metrics.length > 0 && (

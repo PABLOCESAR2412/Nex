@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.5.4";
+export const APP_VERSION = "0.6.4";
 
 export type ReleaseNote = {
   version: string;
@@ -17,6 +17,16 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.6.4",
+    date: "2026-12-10",
+    summary: "Rediseño integral fiel a Stitch en Inicio, Biblioteca, Calendario, Cuentas y barra lateral.",
+    changes: [
+      "Unificación de tokens raíz (#081610 / #04110b / #101e18 / #14221c / #1f2d26 / #d0e9bd) y tipografías Newsreader, Plus Jakarta Sans y JetBrains Mono.",
+      "Inicio con grid editorial 8+4, bloque de canales en vivo y calendario semanal destacado.",
+      "Biblioteca con panel inspector lateral Ficha de recurso y Calendario con filtros y Detalle de publicación.",
+    ],
+  },
   {
     version: "0.5.4",
     date: "2026-12-10",
