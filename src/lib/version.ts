@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.7.4";
+export const APP_VERSION = "0.7.5";
 
 export type ReleaseNote = {
   version: string;
@@ -17,6 +17,15 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.7.5",
+    date: "2026-12-10",
+    summary: "Corrección integral del modo claro en superficie principal, barra lateral, tarjetas y Cuentas.",
+    changes: [
+      "Sobrescritas todas las variables de superficie y contraste en :root[data-theme=\"light\"] para fondo #f5f7f3, sidebar #ffffff y texto #16241b.",
+      "Corregido el pie del sidebar, botones primarios (#1e462d), botones secundarios y tarjetas en Cuentas, Inicio, Biblioteca y Calendario.",
+    ],
+  },
   {
     version: "0.7.4",
     date: "2026-12-10",
