@@ -7,6 +7,7 @@ import { listContentFn, type ContentItem, type ContentState } from "../lib/conte
 import { countLibraryFilters } from "../lib/library-filters";
 import { getPublishOverviewFn, type PublishOverview } from "../lib/publish-overview";
 import { listSocialAccountsFn, type SocialAccountSummary } from "../lib/social";
+import { APP_VERSION } from "../lib/version";
 
 const stateLabels: Record<ContentState, string> = {
   borrador: "Borrador",
@@ -128,7 +129,7 @@ function HomeContent() {
     {activeBrandId === null ? (
       <section className="welcome-row" aria-labelledby="page-title">
         <div>
-          <p className="date-line home-eyebrow"><i aria-hidden="true" />{dateLine}</p>
+          <p className="date-line home-eyebrow"><i aria-hidden="true" />WORKSPACE · PRODUCCIÓN V{APP_VERSION} · {dateLine}</p>
           <h1 id="page-title">Centro de control</h1>
           <p className="welcome-subtitle">Administra tus perfiles aislados desde tu cuenta. Cada perfil tiene su propia biblioteca, calendario y redes.</p>
         </div>
@@ -137,7 +138,7 @@ function HomeContent() {
     ) : (
       <section className="welcome-row" aria-labelledby="page-title">
         <div>
-          <p className="date-line home-eyebrow"><i aria-hidden="true" />{dateLine}</p>
+          <p className="date-line home-eyebrow"><i aria-hidden="true" />WORKSPACE · PRODUCCIÓN V{APP_VERSION} · {dateLine}</p>
           <h1 id="page-title">{activeBrand?.name ?? "Perfil aislado"}</h1>
           <p className="welcome-subtitle">{activeBrand?.description || "Espacio aislado: biblioteca, calendario y redes de este perfil."}</p>
         </div>

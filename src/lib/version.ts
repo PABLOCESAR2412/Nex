@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.6.4";
+export const APP_VERSION = "0.7.4";
 
 export type ReleaseNote = {
   version: string;
@@ -17,6 +17,16 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.7.4",
+    date: "2026-12-10",
+    summary: "Paridad píxel a píxel con Stitch mediante Tailwind v4 @theme y limpieza de CSS legacy.",
+    changes: [
+      "Definidos tokens @theme de Stitch en src/styles.css y eliminadas reglas legacy de sidebar, botones píldora, tablas y tipografía Georgia.",
+      "Sidebar de 228px en #04110b, topbar sticky de 64px con backdrop blur y tarjetas #14221c con números en Newsreader.",
+      "Mantenido soporte completo de modo claro (:root[data-theme=\"light\"]) y todas las integraciones de Nex.",
+    ],
+  },
   {
     version: "0.6.4",
     date: "2026-12-10",

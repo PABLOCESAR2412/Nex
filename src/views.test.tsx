@@ -462,17 +462,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.6.4 below the user profile and opens the changelog dialog on click", async () => {
+  it("shows app version v0.7.4 below the user profile and opens the changelog dialog on click", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.6.4" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.7.4" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.6.4");
+    expect(versionButton).toHaveTextContent("v0.7.4");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.6.4").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Rediseño integral fiel a Stitch en Inicio, Biblioteca, Calendario, Cuentas y barra lateral.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.5.4")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.7.4").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Paridad píxel a píxel con Stitch mediante Tailwind v4 @theme y limpieza de CSS legacy.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.6.4")).toBeInTheDocument();
     expect(within(dialog).getByText("Selector de perfiles en barra lateral, mejoras de tema claro/oscuro, UX de Cuentas y modal de Biblioteca.")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.2.3")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.3")).toBeInTheDocument();
