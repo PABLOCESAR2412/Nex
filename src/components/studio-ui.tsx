@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Icon } from "./studio-shell";
-import type { ContentState } from "../lib/content";
+import type { ContentItem, ContentState } from "../lib/content";
 import type { SocialAccountSummary } from "../lib/social";
 
 export const stateLabels: Record<ContentState, string> = {
@@ -67,4 +67,112 @@ export function accountLabel(account: SocialAccountSummary, accounts: SocialAcco
 
 export function providerLabel(account: SocialAccountSummary) {
   return account.provider === "buffer" ? "Buffer" : "Conexión directa";
+}
+
+export type DeliveryStepStatus = "Completado" | "En curso" | "Pendiente" | "Error";
+
+export function DeliveryProgressTracker({
+  item,
+  accounts,
+  uploading = false,
+  publishing = false,
+  onRetry,
+  retrying = false,
+  retryMessage,
+}: {
+  item: ContentItem;
+  accounts: SocialAccountSummary[];
+  uploading?: boolean;
+  publishing?: boolean;
+  onRetry?: () => void;
+  retrying?: boolean;
+  retryMessage?: string | null;
+}) {
+  const delivery = item.latest_delivery ?? null;
+  const targetAccount = item.publish_account_id
+    ? accounts.find((a) => a.id === item.publish_account_id)
+    : undefined;
+
+  const isApprovedOrBeyond = ["aprobada", "programada", "publicada"].includes(item.state);
+  const hasError =
+    delivery?.status === "failed" ||
+    delivery?.status === "needs_review" ||
+    item.schedule_status === "failed" ||
+    Boolean(item.schedule_error);
+  const errorMessage = delivery?.error || item.schedule_error || "Error al entregar la publicación en la red social.";
+
+  const step1: { label: string; status: DeliveryStepStatus; detail: string } = item.asset_key
+    ? { label: "Archivo en R2", status: "Completado", detail: item.asset_name || "Archivo adjunto" }
+    : uploading
+      ? { label: "Archivo en R2", status: "En curso", detail: "Subiendo archivo a R2…" }
+      : { label: "Archivo en R2", status: "Pendiente", detail: "Sin archivo adjunto" };
+
+  const step2: { label: string; status: DeliveryStepStatus; detail: string } = isApprovedOrBeyond && (targetAccount || item.publish_account_id)
+    ? { label: "Aprobación y cuenta", status: "Completado", detail: targetAccount ? `${targetAccount.platform} · ${targetAccount.handle}` : "Cuenta asignada" }
+    : isApprovedOrBeyond
+      ? { label: "Aprobación y cuenta", status: "En curso", detail: "Aprobada · elige cuenta destino" }
+      : { label: "Aprobación y cuenta", status: "Pendiente", detail: stateLabels[item.state as ContentState] ?? item.state };
+
+  const step3: { label: string; status: DeliveryStepStatus; detail: string } = item.scheduled_at
+    ? { label: "Programación", status: "Completado", detail: new Date(item.scheduled_at).toLocaleString("es-EC", { dateStyle: "short", timeStyle: "short" }) }
+    : item.state === "publicada"
+      ? { label: "Programación", status: "Completado", detail: "Envío inmediato" }
+      : { label: "Programación", status: "Pendiente", detail: "Sin fecha programada" };
+
+  let step4: { label: string; status: DeliveryStepStatus; detail: string };
+  if (hasError) {
+    step4 = { label: "Entrega en red", status: "Error", detail: errorMessage };
+  } else if (item.state === "publicada" || delivery?.status === "published") {
+    step4 = { label: "Entrega en red", status: "Completado", detail: delivery?.platform ? `Publicada en ${delivery.platform}` : "Entrega confirmada" };
+  } else if (delivery?.status === "awaiting_user") {
+    step4 = { label: "Entrega en red", status: "En curso", detail: "En bandeja de TikTok para publicar" };
+  } else if (
+    publishing ||
+    retrying ||
+    item.schedule_status === "running" ||
+    (delivery?.status && ["creating", "processing", "publishing", "uploading"].includes(delivery.status))
+  ) {
+    step4 = { label: "Entrega en red", status: "En curso", detail: "Procesando envío en red…" };
+  } else {
+    step4 = { label: "Entrega en red", status: "Pendiente", detail: "Pendiente de envío" };
+  }
+
+  const steps = [step1, step2, step3, step4];
+
+  return (
+    <section className="delivery-tracker" aria-label="Progreso de entrega">
+      <div className="delivery-tracker-head">
+        <span>PROGRESO DE ENTREGA</span>
+      </div>
+      <ol className="delivery-steps-list">
+        {steps.map((step, index) => {
+          const slug = step.status === "Completado" ? "done" : step.status === "En curso" ? "active" : step.status === "Error" ? "error" : "pending";
+          return (
+            <li key={step.label} className={`delivery-step delivery-step-${slug}`}>
+              <span className="delivery-step-marker" aria-hidden="true">{index + 1}</span>
+              <div className="delivery-step-copy">
+                <div className="delivery-step-title">
+                  <strong>{step.label}</strong>
+                  <span className={`delivery-step-badge delivery-step-badge-${slug}`}>{step.status}</span>
+                </div>
+                <small>{step.detail}</small>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {hasError && (
+        <div className="delivery-retry-box" role="alert">
+          <p>{errorMessage}</p>
+          {onRetry && (
+            <button type="button" className="primary-button" disabled={retrying || publishing || uploading} onClick={onRetry}>
+              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+              <span>{retrying ? "Reintentando…" : "Reintentar envío"}</span>
+            </button>
+          )}
+        </div>
+      )}
+      {retryMessage && <p className="content-feedback" role="status">{retryMessage}</p>}
+    </section>
+  );
 }

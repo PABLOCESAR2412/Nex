@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.10.6";
+export const APP_VERSION = "0.11.6";
 
 export type ReleaseChangeType = "Feature" | "Bug" | "Fix" | "UI";
 export type ReleaseComplexity = "Baja" | "Media" | "Alta";
@@ -26,6 +26,16 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.11.6",
+    date: "2026-12-12",
+    summary: "Progreso paso a paso de entrega, reintento directo en errores y progreso de subida a R2.",
+    changes: [
+      { type: "Feature", complexity: "Media", text: "Añadido tracker de 4 pasos (Archivo en R2, Aprobación y cuenta, Programación, Entrega en red) en Ficha de recurso y Detalle de publicación." },
+      { type: "Feature", complexity: "Media", text: "Añadido botón directo Reintentar envío cuando una pieza falla o requiere revisión." },
+      { type: "UI", complexity: "Baja", text: "Mejorada la tarjeta de progreso al subir archivos a R2 con porcentaje tabular." },
+    ],
+  },
   {
     version: "0.10.6",
     date: "2026-12-12",

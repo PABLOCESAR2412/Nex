@@ -3,7 +3,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useBrands } from "./brand-context";
 import { Icon, PageIntro, StudioShell, useDialogFocusTrap } from "./studio-shell";
 import { SkeletonRows } from "./loading-skeletons";
-import { accountLabel, formatFileSize, PageSection, providerLabel, stateLabels } from "./studio-ui";
+import { accountLabel, DeliveryProgressTracker, formatFileSize, PageSection, providerLabel, stateLabels } from "./studio-ui";
 import {
   CONTENT_STATES,
   type ContentItem,
@@ -216,10 +216,13 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
     }
   }
 
-  async function publishVideo() {
-    const account = selectedAccount;
-    if (!account) return;
-    const knownJob = publicationJobs[account.id];
+  async function publishVideo(skipConfirm = false) {
+    const account = selectedAccount ?? validAccounts.find((a) => a.id === item.publish_account_id);
+    if (!account) {
+      setMessage("Selecciona una cuenta de destino válida para reintentar el envío.");
+      return;
+    }
+    const knownJob = skipConfirm ? undefined : publicationJobs[account.id];
     const tiktokInbox = account.platform === "TikTok";
     if (!knownJob && (title !== item.title || description !== (item.description ?? ""))) {
       setMessage("Guarda el título y la descripción antes de enviar el video.");
@@ -230,7 +233,7 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
     const confirmation = tiktokInbox
       ? `¿Enviar el video “${item.title}” a la bandeja de ${destination}?`
       : `¿Publicar el video “${item.title}” como Reel para ${destination}?`;
-    if (!knownJob && !window.confirm(confirmation)) return;
+    if (!knownJob && !skipConfirm && !window.confirm(confirmation)) return;
     setMessage(null);
     setTikTokCaption(null);
     setPublishing(true);
@@ -430,8 +433,23 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
     {needsProfileIsolationNotice && (
       <p className="content-feedback">Asigna un perfil a la pieza y a la cuenta para aislar y publicar.</p>
     )}
-    {item.schedule_error && <p className="content-feedback" role="alert">Programación: {item.schedule_error}</p>}
-    {uploading && <div className="upload-progress" role="status"><progress value={progress} max={100} />Subiendo archivo… {progress}%</div>}
+    {uploading && (
+      <div className="upload-progress-card" role="status" aria-live="polite">
+        <div className="upload-progress-head">
+          <span>Subiendo archivo a R2…</span>
+          <strong>{progress}%</strong>
+        </div>
+        <progress value={progress} max={100} />
+      </div>
+    )}
+    <DeliveryProgressTracker
+      item={item}
+      accounts={accounts}
+      uploading={uploading}
+      publishing={publishing}
+      retrying={publishing}
+      onRetry={(selectedAccount || validAccounts.some((a) => a.id === item.publish_account_id)) ? () => void publishVideo(true) : undefined}
+    />
     {message && <p className="content-feedback" role="status">{message}</p>}
     {tiktokCaption && <label className="content-edit-form content-description">Texto para TikTok<textarea readOnly rows={3} value={tiktokCaption} /></label>}
     {item.asset_key && <div className="content-asset">

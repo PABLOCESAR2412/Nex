@@ -10,6 +10,16 @@ import { planSchedule, type ScheduleCurrent } from "./content-schedule";
 export const CONTENT_STATES = ["borrador", "en_revision", "aprobada", "programada", "publicada"] as const;
 export type ContentState = (typeof CONTENT_STATES)[number];
 
+export type ContentDeliverySummary = {
+  job_id: string;
+  platform: "instagram" | "tiktok";
+  provider: "nex" | "buffer";
+  status: string;
+  error: string | null;
+  updated_at: string;
+  external_id: string | null;
+};
+
 export type ContentItem = {
   id: string;
   brand_id: string | null;
@@ -29,6 +39,7 @@ export type ContentItem = {
   schedule_error: string | null;
   created_at: string;
   updated_at: string;
+  latest_delivery?: ContentDeliverySummary | null;
 };
 
 export type ContentVersion = {
@@ -43,19 +54,56 @@ export type ContentVersion = {
 const contentSelect = "id, brand_id, title, description, script, type, state, channels, asset_key, asset_name, asset_content_type, asset_size, scheduled_at, publish_account_id, schedule_status, schedule_error, created_at, updated_at";
 const MAX_VERSIONS = 30;
 
+type DeliveryRow = ContentDeliverySummary & { content_id: string };
+
+export async function loadLatestDeliveries(db: D1Database, userId: string): Promise<Map<string, ContentDeliverySummary>> {
+  const byContent = new Map<string, ContentDeliverySummary>();
+  try {
+    const { results } = await db.prepare(`
+      SELECT job_id, content_id, platform, provider, status, error, updated_at, external_id FROM (
+        SELECT id AS job_id, content_id, 'instagram' AS platform, 'nex' AS provider, status, error, updated_at, media_id AS external_id
+          FROM instagram_publish_jobs WHERE user_id = ?1
+        UNION ALL
+        SELECT id AS job_id, content_id, 'tiktok' AS platform, 'nex' AS provider, status, error, created_at AS updated_at, COALESCE(media_id, publish_id) AS external_id
+          FROM tiktok_upload_jobs WHERE user_id = ?1
+        UNION ALL
+        SELECT j.id AS job_id, j.content_id, lower(a.platform) AS platform, 'buffer' AS provider, j.status, COALESCE(j.error, j.detail) AS error, j.created_at AS updated_at, j.provider_post_id AS external_id
+          FROM buffer_publish_jobs j JOIN social_accounts a ON a.id = j.account_id AND a.user_id = j.user_id
+          WHERE j.user_id = ?1
+      )
+      ORDER BY updated_at DESC
+    `).bind(userId).all<DeliveryRow>();
+
+    for (const row of results ?? []) {
+      if (!byContent.has(row.content_id)) {
+        const { content_id: _cid, ...summary } = row;
+        byContent.set(row.content_id, summary);
+      }
+    }
+  } catch {
+    // Delivery tables may be absent in isolated unit tests; keep content listing resilient.
+  }
+  return byContent;
+}
+
 export const listContentFn = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator(z.object({ brandId: z.string().min(1).max(64).nullable().optional() }).optional())
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data, context }): Promise<ContentItem[]> => {
     const db = getDb();
     const brandId = data?.brandId ?? null;
     const sql = brandId
       ? `SELECT ${contentSelect} FROM content_items WHERE user_id = ? AND brand_id = ? ORDER BY updated_at DESC`
       : `SELECT ${contentSelect} FROM content_items WHERE user_id = ? ORDER BY updated_at DESC`;
     const statement = db.prepare(sql);
-    const { results } = await (brandId ? statement.bind(context.session.userId, brandId) : statement.bind(context.session.userId))
-      .all<ContentItem>();
-    return (results ?? []).map((r: ContentItem) => ({ ...r }));
+    const [{ results }, deliveries] = await Promise.all([
+      (brandId ? statement.bind(context.session.userId, brandId) : statement.bind(context.session.userId)).all<ContentItem>(),
+      loadLatestDeliveries(db, context.session.userId),
+    ]);
+    return (results ?? []).map((r: ContentItem) => ({
+      ...r,
+      latest_delivery: deliveries.get(r.id) ?? null,
+    }));
   });
 
 export const createContentFn = createServerFn({ method: "POST" })

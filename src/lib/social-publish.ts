@@ -1,3 +1,4 @@
+import { recordActivity } from "./activity";
 import { brandTargetError } from "./brands";
 import { handleBufferPublishRequest } from "./buffer-workflow";
 import { getDb } from "./db";
@@ -8,6 +9,32 @@ import { handleTikTokUploadRequest } from "./tiktok-workflow";
 export type PublishTarget = { platform: SocialPlatformKey; provider: SocialProvider };
 export type PublishPayload = { action: "start"; contentId: string; accountId: string } | { action: "check"; jobId: string };
 export type PublishCallResult = { ok: boolean; httpStatus: number; data: ({ status?: string; error?: string; jobId?: string; detail?: string } & Record<string, unknown>) | null };
+
+export async function recordPublishActivity(
+  userId: string,
+  url: string,
+  target: PublishTarget,
+  contentId: string,
+  result: PublishCallResult,
+) {
+  let path = `/api/social/${target.platform}/publish`;
+  try { path = new URL(url).pathname; } catch {}
+  const status = result.data?.status ?? (result.ok ? "ok" : "error");
+  await recordActivity(getDb(), {
+    code: "SOCIAL_PUBLISH_START",
+    userId,
+    method: "POST",
+    path,
+    summary: `Envió pieza ${contentId} a ${target.platform} (${target.provider}) → ${status}`,
+    response: {
+      ok: result.ok,
+      httpStatus: result.httpStatus,
+      status: result.data?.status ?? null,
+      jobId: result.data?.jobId ?? null,
+      error: result.data?.error ?? null,
+    },
+  });
+}
 
 // Every provider workflow takes a JSON request and a user id. This is the single place that picks the right one,
 // shared by the web API, the MCP tools and the scheduled task.

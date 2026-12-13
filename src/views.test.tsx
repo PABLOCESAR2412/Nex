@@ -471,17 +471,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.10.6 below the user profile and opens collapsed changelog items with tags", async () => {
+  it("shows app version v0.11.6 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.10.6" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.11.6" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.10.6");
+    expect(versionButton).toHaveTextContent("v0.11.6");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.10.6").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Ajustes reestructurado con 6 paletas en vivo, registro de Acciones, seguridad en Cuenta y mejoras de Calendario.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.9.6")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.11.6").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Progreso paso a paso de entrega, reintento directo en errores y progreso de subida a R2.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.10.6")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
 
     const detailsList = dialog.querySelectorAll("details.changelog-entry");
@@ -674,5 +674,34 @@ describe("Nex views smoke", () => {
     const actionsTab = screen.getByRole("tab", { name: "Acciones" });
     fireEvent.click(actionsTab);
     expect(await screen.findByRole("heading", { name: "Acciones" })).toBeInTheDocument();
+  });
+  it("shows 4-step delivery progress tracker and Reintentar envío button on failed pieces", async () => {
+    vi.mocked(listSocialAccountsFn).mockResolvedValue({
+      configured: { Instagram: true, TikTok: false, Buffer: false },
+      accounts: [{
+        id: "ig-1", brand_id: "b-1", platform: "Instagram", provider: "nex", handle: "@estudio_ig",
+        status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null,
+      }],
+    });
+    vi.mocked(listContentFn).mockResolvedValue([{
+      id: "err-1", brand_id: "b-1", title: "Reel con error", description: null, script: null, type: "video",
+      state: "aprobada", channels: "Instagram", asset_key: "k-err", asset_name: "reel.mp4",
+      asset_content_type: "video/mp4", asset_size: 1024, scheduled_at: "2026-12-20T15:00:00Z",
+      publish_account_id: "ig-1", schedule_status: "failed", schedule_error: "Token expirado en Meta",
+      created_at: "2026-12-01T10:00:00Z", updated_at: "2026-12-12T10:00:00Z",
+    }]);
+
+    renderRoute("/biblioteca");
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir Reel con error" }));
+    const dialog = await screen.findByRole("dialog", { name: "Reel con error" });
+    const tracker = within(dialog).getByRole("region", { name: "Progreso de entrega" });
+
+    expect(within(tracker).getByText("Archivo en R2")).toBeInTheDocument();
+    expect(within(tracker).getByText("Aprobación y cuenta")).toBeInTheDocument();
+    expect(within(tracker).getByText("Programación")).toBeInTheDocument();
+    expect(within(tracker).getByText("Entrega en red")).toBeInTheDocument();
+    expect(within(tracker).getByText("Error")).toBeInTheDocument();
+    expect(within(tracker).getAllByText("Token expirado en Meta").length).toBeGreaterThanOrEqual(1);
+    expect(within(tracker).getByRole("button", { name: "Reintentar envío" })).toBeInTheDocument();
   });
 });

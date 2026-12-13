@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useBrands } from "./brand-context";
 import { Icon, PageIntro, StudioShell } from "./studio-shell";
 import { SkeletonRows } from "./loading-skeletons";
-import { PageSection, stateLabels } from "./studio-ui";
+import { DeliveryProgressTracker, PageSection, stateLabels } from "./studio-ui";
 import { listContentFn, type ContentItem, type ContentState } from "../lib/content";
 import { listSocialAccountsFn, type SocialAccountSummary } from "../lib/social";
 
@@ -27,6 +27,8 @@ function CalendarContent() {
   const [monthOffset, setMonthOffset] = useState(0);
   const [stateFilter, setStateFilter] = useState<"todas" | "programada" | "en_revision">("todas");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+  const [retryNotice, setRetryNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -85,6 +87,40 @@ function CalendarContent() {
     .sort((a, b) => (a.scheduled_at ?? "").localeCompare(b.scheduled_at ?? ""));
   const readyUnscheduled = scopedItems.filter((item) => item.state === "aprobada" && !item.scheduled_at);
   const selectedItem = selectedItemId ? scopedItems.find((item) => item.id === selectedItemId) ?? null : null;
+
+  async function retryDelivery(item: ContentItem) {
+    const targetAccount = (item.publish_account_id
+      ? scopedAccounts.find((a) => a.id === item.publish_account_id)
+      : undefined)
+      ?? scopedAccounts.find((a) => (!item.brand_id || a.brand_id === item.brand_id) && a.status === "conectada");
+    if (!targetAccount) {
+      setRetryNotice("Asigna una cuenta conectada en Biblioteca para reintentar el envío.");
+      return;
+    }
+    setRetryingId(item.id);
+    setRetryNotice(null);
+    try {
+      const endpoint = targetAccount.platform === "TikTok" ? "/api/social/tiktok/upload" : "/api/social/instagram/publish";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "start", contentId: item.id, accountId: targetAccount.id }),
+      });
+      const result = await response.json().catch(() => null) as { status?: string; error?: string } | null;
+      if (!response.ok && !result?.status) {
+        throw new Error(result?.error ?? `No se pudo reintentar el envío a ${targetAccount.platform}.`);
+      }
+      const updated = await listContentFn(activeBrandId ? { data: { brandId: activeBrandId } } : undefined);
+      setItems(updated);
+      setRetryNotice(result?.status === "published"
+        ? `Publicación completada en ${targetAccount.platform}.`
+        : `Reintento iniciado en ${targetAccount.platform}.`);
+    } catch (cause) {
+      setRetryNotice(cause instanceof Error ? cause.message : "No se pudo reintentar el envío.");
+    } finally {
+      setRetryingId(null);
+    }
+  }
 
   return <>
     <PageIntro
@@ -174,7 +210,13 @@ function CalendarContent() {
           <div><span>ARCHIVO</span><strong>{selectedItem.asset_name || "Sin adjunto"}</strong></div>
         </div>
         {selectedItem.description && <p className="calendar-detail-copy">{selectedItem.description}</p>}
-        {selectedItem.schedule_error && <p className="content-feedback" role="alert">{selectedItem.schedule_error}</p>}
+        <DeliveryProgressTracker
+          item={selectedItem}
+          accounts={scopedAccounts}
+          retrying={retryingId === selectedItem.id}
+          retryMessage={retryNotice}
+          onRetry={() => void retryDelivery(selectedItem)}
+        />
         <Link className="primary-button" to="/biblioteca" search={{ q: selectedItem.title } as never}>Editar en Biblioteca</Link>
       </aside>
     )}
