@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCurrentSession } from "../lib/auth";
+import { recordActivity } from "../lib/activity";
 import { getDb } from "../lib/db";
 
 export const Route = createFileRoute("/api/social/instagram/disconnect")({
@@ -25,6 +26,14 @@ export const Route = createFileRoute("/api/social/instagram/disconnect")({
             .bind(input.accountId, session.userId),
         ]);
         if (!result.meta.changes) return Response.json({ error: "No se encontró la cuenta." }, { status: 404 });
+        await recordActivity(db, {
+          code: "INSTAGRAM_DISCONNECT",
+          userId: session.userId,
+          method: "POST",
+          path: "/api/social/instagram/disconnect",
+          summary: "Desconectó una cuenta de Instagram",
+          response: { ok: true, accountId: input.accountId },
+        });
         return Response.json({ ok: true });
       },
     },

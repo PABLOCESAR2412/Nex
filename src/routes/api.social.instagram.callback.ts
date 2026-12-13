@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCurrentSession } from "../lib/auth";
+import { recordActivity } from "../lib/activity";
 import { getDb, getRuntimeEnv, newId } from "../lib/db";
 import { encryptInstagramToken, instagramConfig, sha256Hex } from "../lib/instagram";
 
@@ -105,7 +106,16 @@ export const Route = createFileRoute("/api/social/instagram/callback")({
             .bind(accountId, stateRow.user_id, "@" + profile.username, String(externalId), encrypted.ciphertext, encrypted.iv, expiresAt, brandId, nowIso)
             .run<{ id: string }>();
           const returnedId = saveResult?.results?.[0]?.id;
-          return resultRedirect(returnedId && returnedId !== accountId ? "reconnected" : "connected", requestOrigin);
+          const status = returnedId && returnedId !== accountId ? "reconnected" : "connected";
+          await recordActivity(db, {
+            code: "INSTAGRAM_CONNECT",
+            userId: stateRow.user_id,
+            method: "GET",
+            path: "/api/social/instagram/callback",
+            summary: `${status === "reconnected" ? "Reconectó" : "Conectó"} Instagram @${profile.username}`,
+            response: { status, handle: `@${profile.username}`, brandId },
+          });
+          return resultRedirect(status, requestOrigin);
         } catch (error) {
           console.error(JSON.stringify({
             event: "instagram_callback_error",

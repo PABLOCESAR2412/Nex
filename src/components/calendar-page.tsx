@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useBrands } from "./brand-context";
-import { Icon, PageIntro, PrototypeNotice, StudioShell } from "./studio-shell";
+import { Icon, PageIntro, StudioShell } from "./studio-shell";
 import { SkeletonRows } from "./loading-skeletons";
 import { PageSection, stateLabels } from "./studio-ui";
 import { listContentFn, type ContentItem, type ContentState } from "../lib/content";
@@ -92,10 +92,16 @@ function CalendarContent() {
       subtitle={activeBrand ? `Programación aislada de «${activeBrand.name}».` : "Cada pieza en su momento, cada canal en su ritmo."}
       note={activeBrand ? activeBrand.name : "Centro de control"}
     />
-    <PrototypeNotice>Las fechas y publicaciones programadas se cargan desde tu biblioteca. Si eliges una cuenta al programar, Nex publica automáticamente a esa hora.</PrototypeNotice>
     {error && <p className="content-feedback" role="alert">{error}</p>}
     <section className="schedule-toolbar" aria-label="Controles del calendario">
-      <div className="view-switch" aria-label="Vista mensual seleccionada"><span className="selected">Mes</span></div>
+      <div className="schedule-toolbar-left">
+        <div className="view-switch" aria-label="Vista mensual seleccionada"><span className="selected">Mes</span></div>
+        <div className="calendar-filter-inline" role="group" aria-label="Filtros del calendario">
+          <button type="button" className={`filter-chip${stateFilter === "todas" ? " active" : ""}`} aria-pressed={stateFilter === "todas"} onClick={() => setStateFilter("todas")}>Todas</button>
+          <button type="button" className={`filter-chip${stateFilter === "programada" ? " active" : ""}`} aria-pressed={stateFilter === "programada"} onClick={() => setStateFilter("programada")}>Programadas</button>
+          <button type="button" className={`filter-chip${stateFilter === "en_revision" ? " active" : ""}`} aria-pressed={stateFilter === "en_revision"} onClick={() => setStateFilter("en_revision")}>En revisión</button>
+        </div>
+      </div>
       <div className="week-controls">
         <button className="icon-button" type="button" onClick={() => setMonthOffset((value) => value - 1)} aria-label="Mes anterior"><Icon><path d="m15 18-6-6 6-6" /></Icon></button>
         <strong>{monthLabel}</strong>
@@ -103,12 +109,6 @@ function CalendarContent() {
       </div>
       <button className="quiet-button" type="button" onClick={() => setMonthOffset(0)}>Hoy</button>
     </section>
-    <div className="calendar-filter-strip" role="group" aria-label="Filtros del calendario">
-      <span className="calendar-filter-label">Estado:</span>
-      <button type="button" className={`filter-chip${stateFilter === "todas" ? " active" : ""}`} aria-pressed={stateFilter === "todas"} onClick={() => setStateFilter("todas")}>Todas</button>
-      <button type="button" className={`filter-chip${stateFilter === "programada" ? " active" : ""}`} aria-pressed={stateFilter === "programada"} onClick={() => setStateFilter("programada")}>Programadas</button>
-      <button type="button" className={`filter-chip${stateFilter === "en_revision" ? " active" : ""}`} aria-pressed={stateFilter === "en_revision"} onClick={() => setStateFilter("en_revision")}>En revisión</button>
-    </div>
     <div className="calendar-workspace">
     <div className="calendar-main-column">
     <div className="calendar-scroller month-calendar-scroller">

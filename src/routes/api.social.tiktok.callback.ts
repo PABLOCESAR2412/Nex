@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { getCurrentSession } from "../lib/auth";
+import { recordActivity } from "../lib/activity";
 import { TikTokApiError } from "../lib/tiktok";
 import { completeTikTokAuthorization } from "../lib/tiktok-workflow";
 
@@ -33,7 +34,19 @@ export const Route = createFileRoute("/api/social/tiktok/callback")({
     const state = url.searchParams.get("state");
     if (!code || !state || code.length > 1024 || state.length > 128) return done("invalid");
     try {
-      return done(await completeTikTokAuthorization(session.userId, url.origin, code, state));
+      const result = await completeTikTokAuthorization(session.userId, url.origin, code, state);
+      if (result === "connected" || result === "reconnected") {
+        const { getDb } = await import("../lib/db");
+        await recordActivity(getDb(), {
+          code: "TIKTOK_CONNECT",
+          userId: session.userId,
+          method: "GET",
+          path: "/api/social/tiktok/callback",
+          summary: `${result === "reconnected" ? "Reconectó" : "Conectó"} cuenta de TikTok`,
+          response: { status: result },
+        });
+      }
+      return done(result);
     } catch (error) {
       console.error(JSON.stringify({
         event: "tiktok_callback_error",

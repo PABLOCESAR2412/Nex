@@ -1,6 +1,7 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "./auth";
+import { recordActivity } from "./activity";
 import { getDb, newId } from "./db";
 
 export type Brand = {
@@ -139,6 +140,14 @@ export const createBrandFn = createServerFn({ method: "POST" })
       if (isDuplicateBrandError(error)) throw new Error("Ya existe una marca con ese nombre.");
       throw error;
     }
+    await recordActivity(db, {
+      code: "BRAND_CREATE",
+      userId,
+      method: "POST",
+      path: "/api/brands",
+      summary: `Creó el perfil «${data.name}»`,
+      response: { id },
+    });
     return { id };
   });
 
@@ -178,6 +187,14 @@ export const updateBrandFn = createServerFn({ method: "POST" })
       if (isDuplicateBrandError(error)) throw new Error("Ya existe una marca con ese nombre.");
       throw error;
     }
+    await recordActivity(db, {
+      code: "BRAND_UPDATE",
+      userId,
+      method: "POST",
+      path: `/api/brands/${data.id}`,
+      summary: `Actualizó el perfil «${data.name}»`,
+      response: { ok: true },
+    });
     return { ok: true };
   });
 
@@ -201,6 +218,14 @@ export const archiveBrandFn = createServerFn({ method: "POST" })
       db.prepare("UPDATE social_accounts SET brand_id = NULL WHERE user_id = ? AND brand_id = ?")
         .bind(userId, data.id),
     ]);
+    await recordActivity(db, {
+      code: "BRAND_ARCHIVE",
+      userId,
+      method: "DELETE",
+      path: `/api/brands/${data.id}`,
+      summary: "Archivó un perfil de estudio",
+      response: { ok: true },
+    });
     return { ok: true };
   });
 
@@ -224,5 +249,13 @@ export const assignSocialAccountBrandFn = createServerFn({ method: "POST" })
       .prepare("UPDATE social_accounts SET brand_id = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?")
       .bind(brandId, data.accountId, userId)
       .run();
+    await recordActivity(db, {
+      code: "ACCOUNT_BRAND_ASSIGN",
+      userId,
+      method: "POST",
+      path: `/api/social/accounts/${data.accountId}/brand`,
+      summary: brandId ? "Asignó una cuenta social a un perfil" : "Quitó el perfil asignado a una cuenta social",
+      response: { ok: true, brandId },
+    });
     return { ok: true, brandId };
   });

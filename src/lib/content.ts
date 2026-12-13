@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getAssets, getDb, getRuntimeEnv, newId } from "./db";
 import { authMiddleware } from "./auth";
+import { recordActivity } from "./activity";
 import { brandTargetError, ownedBrandId } from "./brands";
 import { planSchedule, type ScheduleCurrent } from "./content-schedule";
 
@@ -75,6 +76,14 @@ export const createContentFn = createServerFn({ method: "POST" })
       .prepare("INSERT INTO content_items (id, user_id, brand_id, title, description, script, type, channels) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(id, context.session.userId, brandId, data.title, data.description ?? null, data.script ?? null, data.type ?? "video", data.channels ?? null)
       .run();
+    await recordActivity(db, {
+      code: "CONTENT_CREATE",
+      userId: context.session.userId,
+      method: "POST",
+      path: "/api/content",
+      summary: `Creó la pieza «${data.title}»`,
+      response: { id, brandId },
+    });
     return { id };
   });
 
@@ -145,6 +154,14 @@ export const updateContentFn = createServerFn({ method: "POST" })
       ...statements,
     ]);
     if (!results[0].meta.changes) throw new Error("No se encontró la pieza.");
+    await recordActivity(db, {
+      code: "CONTENT_UPDATE",
+      userId,
+      method: "POST",
+      path: `/api/content/${data.id}`,
+      summary: `Actualizó la pieza «${next.title}» (${plan.state})`,
+      response: { ok: true, state: plan.state },
+    });
     return { ok: true, state: plan.state };
   });
 
@@ -209,6 +226,14 @@ export const duplicateContentFn = createServerFn({ method: "POST" })
       .bind(id, userId, source.brand_id, title, source.description, source.script, source.type, data.channels || source.channels, assetKey,
         assetKey ? source.asset_name : null, assetKey ? source.asset_content_type : null, assetKey ? source.asset_size : null)
       .run();
+    await recordActivity(db, {
+      code: "CONTENT_DUPLICATE",
+      userId,
+      method: "POST",
+      path: `/api/content/${data.id}/duplicate`,
+      summary: `Duplicó la pieza «${title}»`,
+      response: { id, assetCopied: !!assetKey },
+    });
     return { id, assetCopied: !!assetKey, hadAsset: !!source.asset_key };
   });
 
@@ -227,5 +252,13 @@ export const deleteContentFn = createServerFn({ method: "POST" })
     if (item?.asset_key) {
       try { await getAssets().delete(item.asset_key); } catch { assetCleanupPending = true; }
     }
+    await recordActivity(db, {
+      code: "CONTENT_DELETE",
+      userId: context.session.userId,
+      method: "DELETE",
+      path: `/api/content/${data.id}`,
+      summary: "Eliminó una pieza de contenido",
+      response: { ok: true, assetCleanupPending },
+    });
     return { ok: true, assetCleanupPending };
   });

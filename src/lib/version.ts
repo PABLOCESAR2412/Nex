@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.9.6";
+export const APP_VERSION = "0.10.6";
 
 export type ReleaseChangeType = "Feature" | "Bug" | "Fix" | "UI";
 export type ReleaseComplexity = "Baja" | "Media" | "Alta";
@@ -26,6 +26,17 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.10.6",
+    date: "2026-12-12",
+    summary: "Ajustes reestructurado con 6 paletas en vivo, registro de Acciones, seguridad en Cuenta y mejoras de Calendario.",
+    changes: [
+      { type: "Feature", complexity: "Alta", text: "Reestructurado /ajustes en 4 pestañas: Ajustes de la aplicación (Perfiles + Conexiones de aplicaciones), Apariencia (6 paletas en vivo), Usuarios registrados y Acciones." },
+      { type: "Feature", complexity: "Media", text: "Movidos Cambiar contraseña y Códigos de recuperación a /cuenta." },
+      { type: "UI", complexity: "Media", text: "Centrado del botón de tema, selector de perfil tipo etiqueta en Cuentas en la misma línea y filtros de Calendario alineados junto al mes." },
+      { type: "Fix", complexity: "Baja", text: "Corregido espaciado de la tabla de Usuarios registrados y eliminada la nota redundante de Calendario." },
+    ],
+  },
   {
     version: "0.9.6",
     date: "2026-12-11",

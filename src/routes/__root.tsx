@@ -52,7 +52,10 @@ function RootDocument() {
   const checkVersionRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = window.localStorage.getItem("nex-theme") === "light" ? "light" : "dark";
+    const savedTheme = window.localStorage.getItem("nex-theme") === "light" ? "light" : "dark";
+    const savedPalette = window.localStorage.getItem("nex-palette") || (savedTheme === "light" ? "botanical-light" : "stitch-dark");
+    document.documentElement.dataset.theme = savedTheme;
+    document.documentElement.dataset.palette = savedPalette;
     let cancelled = false;
     let swCleanup: (() => void) | undefined;
 

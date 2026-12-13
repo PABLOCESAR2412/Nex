@@ -345,8 +345,10 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
     const syncTheme = () => {
       const saved = window.localStorage.getItem("nex-theme");
       const nextTheme: Theme = saved === "light" ? "light" : "dark";
+      const nextPalette = window.localStorage.getItem("nex-palette") || (nextTheme === "light" ? "botanical-light" : "stitch-dark");
       setTheme(nextTheme);
       document.documentElement.dataset.theme = nextTheme;
+      document.documentElement.dataset.palette = nextPalette;
     };
     syncTheme();
     window.addEventListener("nex-theme-change", syncTheme);
@@ -417,9 +419,12 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
 
   function changeTheme() {
     const nextTheme = theme === "dark" ? "light" : "dark";
+    const nextPalette = nextTheme === "light" ? "botanical-light" : "stitch-dark";
     setTheme(nextTheme);
     document.documentElement.dataset.theme = nextTheme;
+    document.documentElement.dataset.palette = nextPalette;
     window.localStorage.setItem("nex-theme", nextTheme);
+    window.localStorage.setItem("nex-palette", nextPalette);
     window.dispatchEvent(new CustomEvent("nex-theme-change"));
   }
 

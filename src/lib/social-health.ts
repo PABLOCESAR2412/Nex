@@ -1,6 +1,7 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { authMiddleware } from "./auth";
+import { recordActivity } from "./activity";
 import { ownedBrandId } from "./brands";
 import { BufferApiError, getBufferChannels } from "./buffer";
 import { getDb, getRuntimeEnv } from "./db";
@@ -463,7 +464,18 @@ export const verifyStaleAccounts = createServerOnlyFn(
 export const verifySocialAccountFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(z.object({ accountId: accountIdSchema }))
-  .handler(async ({ data, context }) => verifySocialAccount(context.session.userId, data.accountId));
+  .handler(async ({ data, context }) => {
+    const result = await verifySocialAccount(context.session.userId, data.accountId);
+    await recordActivity(getDb(), {
+      code: "SOCIAL_VERIFY",
+      userId: context.session.userId,
+      method: "POST",
+      path: `/api/social/accounts/${data.accountId}/verify`,
+      summary: `Verificó la cuenta ${result.handle} (${result.status})`,
+      response: result,
+    });
+    return result;
+  });
 
 export const verifySocialAccountsFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

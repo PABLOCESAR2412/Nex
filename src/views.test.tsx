@@ -149,9 +149,11 @@ describe("Nex views smoke", () => {
     expect(screen.getByText("Reel publicado")).toBeInTheDocument();
     expect(screen.getByText("42 me gusta · 7 comentarios")).toBeInTheDocument();
   });
-  it("renders calendar", async () => {
+  it("renders calendar without legacy prototype notice and shows inline state filters", async () => {
     renderRoute("/calendario");
     await waitFor(() => expect(screen.getByRole("heading", { name: /calendario/i })).toBeInTheDocument());
+    expect(screen.queryByText(/Las fechas y publicaciones programadas se cargan desde tu biblioteca/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Filtros del calendario" })).toBeInTheDocument();
   });
   it("renders library", async () => {
     renderRoute("/biblioteca");
@@ -469,17 +471,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.9.6 below the user profile and opens collapsed changelog items with tags", async () => {
+  it("shows app version v0.10.6 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.9.6" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.10.6" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.9.6");
+    expect(versionButton).toHaveTextContent("v0.10.6");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.9.6").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Separación de Cuenta y Ajustes con pestañas, mejoras de Biblioteca, modales sobre topbar y changelog estructurado.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.8.6")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.10.6").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Ajustes reestructurado con 6 paletas en vivo, registro de Acciones, seguridad en Cuenta y mejoras de Calendario.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.9.6")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
 
     const detailsList = dialog.querySelectorAll("details.changelog-entry");
@@ -572,25 +574,28 @@ describe("Nex views smoke", () => {
     expect(reconnectLink).toHaveAttribute("href", "/api/social/instagram/connect?brand=brand-1&reconnect=1");
     expect(tiktok.getByRole("link", { name: "Conectar TikTok" })).toHaveAttribute("href", "/api/social/tiktok/connect?brand=brand-1");
   });
-  it("switches theme between dark and light in settings and syncs dataset.theme", async () => {
+  it("switches theme presets in settings and syncs dataset.theme and dataset.palette", async () => {
     window.localStorage.removeItem("nex-theme");
+    window.localStorage.removeItem("nex-palette");
     renderRoute("/ajustes");
     const appearanceTab = await screen.findByRole("tab", { name: "Apariencia" });
     fireEvent.click(appearanceTab);
     const themeGroup = await screen.findByRole("group", { name: "Tema de apariencia" });
-    const lightBtn = within(themeGroup).getByRole("button", { name: /Claro/i });
-    const darkBtn = within(themeGroup).getByRole("button", { name: /Oscuro/i });
+    const lightBtn = within(themeGroup).getByRole("button", { name: /Claro Botánico/i });
+    const darkBtn = within(themeGroup).getByRole("button", { name: /Stitch Botánico/i });
     expect(darkBtn).toHaveAttribute("aria-pressed", "true");
 
     fireEvent.click(lightBtn);
     expect(lightBtn).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset.palette).toBe("botanical-light");
     expect(window.localStorage.getItem("nex-theme")).toBe("light");
 
-    fireEvent.click(darkBtn);
-    expect(darkBtn).toHaveAttribute("aria-pressed", "true");
+    const tokyoBtn = within(themeGroup).getByRole("button", { name: /Tokyo Night/i });
+    fireEvent.click(tokyoBtn);
+    expect(tokyoBtn).toHaveAttribute("aria-pressed", "true");
     expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(window.localStorage.getItem("nex-theme")).toBe("dark");
+    expect(document.documentElement.dataset.palette).toBe("tokyo-night");
   });
   it("renders crisp Instagram outline SVG and TikTok SVG in SocialIcon", () => {
     const { container: igContainer } = render(<SocialIcon platform="Instagram" />);
@@ -651,17 +656,23 @@ describe("Nex views smoke", () => {
     expect(within(menu).getByRole("menuitem", { name: "Cuenta" })).toHaveAttribute("href", "/cuenta");
     expect(within(menu).getByRole("menuitem", { name: "Cerrar sesión" })).toBeInTheDocument();
   });
-  it("renders /cuenta with user identity details and navigates Settings tabs", async () => {
+  it("renders /cuenta with user identity, password change, and recovery codes, and navigates Settings tabs", async () => {
     renderRoute("/cuenta");
     expect(await screen.findByRole("heading", { level: 1, name: "Cuenta" })).toBeInTheDocument();
     expect(screen.getAllByText("pablo@example.test").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("test-user")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Seguridad y recuperación" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Actualizar contraseña" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generar nuevos códigos de recuperación" })).toBeInTheDocument();
 
     renderRoute("/ajustes");
-    expect(await screen.findByRole("tab", { name: "Seguridad y recuperación" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "Redes sociales" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Ajustes de la aplicación" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("heading", { name: "Perfiles" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Conexiones de aplicaciones" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Apariencia" })).toBeInTheDocument();
+
     const actionsTab = screen.getByRole("tab", { name: "Acciones" });
     fireEvent.click(actionsTab);
-    expect(await screen.findByRole("button", { name: "Recargar Nex" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Acciones" })).toBeInTheDocument();
   });
 });

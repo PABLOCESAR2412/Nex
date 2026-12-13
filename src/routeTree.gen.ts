@@ -21,6 +21,7 @@ import { Route as PasswordRouteImport } from './routes/password'
 import { Route as PrivacidadRouteImport } from './routes/privacidad'
 import { Route as TerminosRouteImport } from './routes/terminos'
 import { Route as DotwellKnownOauthAuthorizationServerRouteImport } from './routes/[.]well-known.oauth-authorization-server'
+import { Route as ApiActivityRouteImport } from './routes/api.activity'
 import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiVersionRouteImport } from './routes/api.version'
 import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
@@ -106,6 +107,11 @@ const DotwellKnownOauthAuthorizationServerRoute =
     path: '/.well-known/oauth-authorization-server',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiActivityRoute = ApiActivityRouteImport.update({
+  id: '/api/activity',
+  path: '/api/activity',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMcpRoute = ApiMcpRouteImport.update({
   id: '/api/mcp',
   path: '/api/mcp',
@@ -245,6 +251,7 @@ export interface FileRoutesByFullPath {
   '/privacidad': typeof PrivacidadRoute
   '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/api/activity': typeof ApiActivityRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/version': typeof ApiVersionRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -282,6 +289,7 @@ export interface FileRoutesByTo {
   '/privacidad': typeof PrivacidadRoute
   '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/api/activity': typeof ApiActivityRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/version': typeof ApiVersionRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -320,6 +328,7 @@ export interface FileRoutesById {
   '/privacidad': typeof PrivacidadRoute
   '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
+  '/api/activity': typeof ApiActivityRoute
   '/api/mcp': typeof ApiMcpRoute
   '/api/version': typeof ApiVersionRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
@@ -359,6 +368,7 @@ export interface FileRouteTypes {
     | '/privacidad'
     | '/terminos'
     | '/.well-known/oauth-authorization-server'
+    | '/api/activity'
     | '/api/mcp'
     | '/api/version'
     | '/oauth/authorize'
@@ -396,6 +406,7 @@ export interface FileRouteTypes {
     | '/privacidad'
     | '/terminos'
     | '/.well-known/oauth-authorization-server'
+    | '/api/activity'
     | '/api/mcp'
     | '/api/version'
     | '/oauth/authorize'
@@ -433,6 +444,7 @@ export interface FileRouteTypes {
     | '/privacidad'
     | '/terminos'
     | '/.well-known/oauth-authorization-server'
+    | '/api/activity'
     | '/api/mcp'
     | '/api/version'
     | '/oauth/authorize'
@@ -471,6 +483,7 @@ export interface RootRouteChildren {
   PrivacidadRoute: typeof PrivacidadRoute
   TerminosRoute: typeof TerminosRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
+  ApiActivityRoute: typeof ApiActivityRoute
   ApiMcpRoute: typeof ApiMcpRoute
   ApiVersionRoute: typeof ApiVersionRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
@@ -580,6 +593,13 @@ declare module '@tanstack/react-router' {
       path: '/.well-known/oauth-authorization-server'
       fullPath: '/.well-known/oauth-authorization-server'
       preLoaderRoute: typeof DotwellKnownOauthAuthorizationServerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/activity': {
+      id: '/api/activity'
+      path: '/api/activity'
+      fullPath: '/api/activity'
+      preLoaderRoute: typeof ApiActivityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mcp': {
@@ -760,6 +780,7 @@ const rootRouteChildren: RootRouteChildren = {
   TerminosRoute: TerminosRoute,
   DotwellKnownOauthAuthorizationServerRoute:
     DotwellKnownOauthAuthorizationServerRoute,
+  ApiActivityRoute: ApiActivityRoute,
   ApiMcpRoute: ApiMcpRoute,
   ApiVersionRoute: ApiVersionRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
