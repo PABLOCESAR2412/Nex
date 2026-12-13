@@ -123,6 +123,19 @@ function userIdFrom(context: NexMcpContext) {
   return typeof value === "string" ? value : "";
 }
 
+function detectMcpClientName(context: NexMcpContext, explicitClient?: string | null): string | null {
+  const clean = (value: unknown) => (typeof value === "string" ? value.trim().slice(0, 80) : "");
+  const direct = clean(explicitClient);
+  if (direct) return direct;
+  const extraName = clean(context.authInfo?.extra?.clientName);
+  if (extraName) return extraName;
+  const clientId = clean(context.authInfo?.clientId);
+  if (clientId) return clientId;
+  const userAgent = clean(context.requestInfo?.headers.get("user-agent"));
+  if (userAgent) return userAgent.split(/\s+/)[0]?.slice(0, 80) || null;
+  return null;
+}
+
 async function runSocialAction(
   request: Request | undefined,
   userId: string,
@@ -234,7 +247,7 @@ export function createNexMcpServer(context: NexMcpContext) {
     scopeChallenge: requireScopes("nex:read"),
   }, async ({ brand_id, filter }) => {
     try {
-      const selectFields = "id, brand_id, title, description, script, type, state, channels, asset_key, asset_name, asset_content_type, asset_size, scheduled_at, publish_account_id, schedule_status, schedule_error, created_at, updated_at";
+      const selectFields = "id, brand_id, title, description, script, type, state, channels, asset_key, asset_name, asset_content_type, asset_size, scheduled_at, publish_account_id, schedule_status, schedule_error, source_kind, source_client, created_at, updated_at";
       const statement = getDb().prepare(
         brand_id
           ? `SELECT ${selectFields} FROM content_items WHERE user_id = ? AND brand_id = ? ORDER BY updated_at DESC`
@@ -285,18 +298,28 @@ export function createNexMcpServer(context: NexMcpContext) {
       type: z.string().max(40).optional(),
       channels: z.string().max(200).optional(),
       brand_id: brandIdSchema.optional(),
+      source_client: z.string().trim().max(80).optional(),
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     scopeChallenge: requireScopes("nex:write"),
-  }, async ({ title, description, script, type, channels, brand_id }) => {
+  }, async ({ title, description, script, type, channels, brand_id, source_client }) => {
     try {
       const db = getDb();
       const brandId = await ownedBrandId(db, userId, brand_id);
       const contentId = newId();
+      const resolvedClient = detectMcpClientName(context, source_client);
       await db.prepare(
-        "INSERT INTO content_items (id, user_id, brand_id, title, description, script, type, channels) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-      ).bind(contentId, userId, brandId, title, description?.trim() || null, script ?? null, type?.trim() || "video", channels?.trim() || null).run();
-      return result({ id: contentId, brand_id: brandId, state: "borrador", title, description: description?.trim() || null });
+        "INSERT INTO content_items (id, user_id, brand_id, title, description, script, type, channels, source_kind, source_client) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).bind(contentId, userId, brandId, title, description?.trim() || null, script ?? null, type?.trim() || "video", channels?.trim() || null, "mcp", resolvedClient).run();
+      return result({
+        id: contentId,
+        brand_id: brandId,
+        state: "borrador",
+        title,
+        description: description?.trim() || null,
+        source_kind: "mcp",
+        source_client: resolvedClient,
+      });
     } catch (error) {
       if (error instanceof Error && error.message === "No se encontró la marca.") {
         return failure(error.message);

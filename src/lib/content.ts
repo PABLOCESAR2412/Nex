@@ -39,6 +39,8 @@ export type ContentItem = {
   schedule_error: string | null;
   created_at: string;
   updated_at: string;
+  source_kind?: "manual" | "mcp";
+  source_client?: string | null;
   latest_delivery?: ContentDeliverySummary | null;
 };
 
@@ -51,7 +53,8 @@ export type ContentVersion = {
   created_at: string;
 };
 
-const contentSelect = "id, brand_id, title, description, script, type, state, channels, asset_key, asset_name, asset_content_type, asset_size, scheduled_at, publish_account_id, schedule_status, schedule_error, created_at, updated_at";
+const baseContentSelect = "id, brand_id, title, description, script, type, state, channels, asset_key, asset_name, asset_content_type, asset_size, scheduled_at, publish_account_id, schedule_status, schedule_error, created_at, updated_at";
+const contentSelect = `${baseContentSelect}, source_kind, source_client`;
 const MAX_VERSIONS = 30;
 
 type DeliveryRow = ContentDeliverySummary & { content_id: string };
@@ -92,16 +95,21 @@ export const listContentFn = createServerFn({ method: "GET" })
   .handler(async ({ data, context }): Promise<ContentItem[]> => {
     const db = getDb();
     const brandId = data?.brandId ?? null;
-    const sql = brandId
-      ? `SELECT ${contentSelect} FROM content_items WHERE user_id = ? AND brand_id = ? ORDER BY updated_at DESC`
-      : `SELECT ${contentSelect} FROM content_items WHERE user_id = ? ORDER BY updated_at DESC`;
-    const statement = db.prepare(sql);
+    const queryContent = async (columns: string) => {
+      const sql = brandId
+        ? `SELECT ${columns} FROM content_items WHERE user_id = ? AND brand_id = ? ORDER BY updated_at DESC`
+        : `SELECT ${columns} FROM content_items WHERE user_id = ? ORDER BY updated_at DESC`;
+      const statement = db.prepare(sql);
+      return (brandId ? statement.bind(context.session.userId, brandId) : statement.bind(context.session.userId)).all<ContentItem>();
+    };
     const [{ results }, deliveries] = await Promise.all([
-      (brandId ? statement.bind(context.session.userId, brandId) : statement.bind(context.session.userId)).all<ContentItem>(),
+      queryContent(contentSelect).catch(() => queryContent(baseContentSelect)),
       loadLatestDeliveries(db, context.session.userId),
     ]);
     return (results ?? []).map((r: ContentItem) => ({
       ...r,
+      source_kind: r.source_kind === "mcp" ? "mcp" : "manual",
+      source_client: r.source_client ?? null,
       latest_delivery: deliveries.get(r.id) ?? null,
     }));
   });
@@ -251,7 +259,7 @@ export const duplicateContentFn = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = getDb();
     const userId = context.session.userId;
-    const source = await db.prepare(`SELECT ${contentSelect} FROM content_items WHERE id = ? AND user_id = ?`).bind(data.id, userId).first<ContentItem>();
+    const source = await db.prepare(`SELECT ${baseContentSelect} FROM content_items WHERE id = ? AND user_id = ?`).bind(data.id, userId).first<ContentItem>();
     if (!source) throw new Error("No se encontró la pieza.");
 
     const id = newId();

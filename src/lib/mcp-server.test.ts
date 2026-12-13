@@ -274,8 +274,8 @@ describe("Nex MCP server", () => {
     });
 
     const created = await callTool("create_content", { title: draft.title, description: draft.description }, 8);
-    expect(created).toMatchObject({ ...draft, brand_id: null, state: "borrador" });
-    expect(db.bind).toHaveBeenCalledWith(contentId, "user-test-id", null, draft.title, draft.description, null, "video", null);
+    expect(created).toMatchObject({ ...draft, brand_id: null, state: "borrador", source_kind: "mcp", source_client: "nex-test-client" });
+    expect(db.bind).toHaveBeenCalledWith(contentId, "user-test-id", null, draft.title, draft.description, null, "video", null, "mcp", "nex-test-client");
     const started = await callTool("start_video_upload", {
       content_id: contentId,
       filename: pending.filename,
@@ -527,5 +527,8 @@ describe("Nex MCP server", () => {
       result: { isError: true, content: [{ type: "text", text: mismatchMessage }] },
     });
     expect(db.run).not.toHaveBeenCalled();
+    const hermesCreated = await callTool("create_content", { title: "Pieza Hermes", source_client: "Hermes Agent" }, 31);
+    expect(hermesCreated).toMatchObject({ title: "Pieza Hermes", source_kind: "mcp", source_client: "Hermes Agent" });
+    expect(db.bind).toHaveBeenCalledWith("test-upload-row-id", "user-test-id", null, "Pieza Hermes", null, null, "video", null, "mcp", "Hermes Agent");
   });
 });

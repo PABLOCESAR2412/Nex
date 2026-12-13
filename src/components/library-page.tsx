@@ -119,6 +119,7 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
   }, []);
 
   const effectiveBrandId = brandId || null;
+  const mcpOrigin = formatMcpOrigin(item);
   const validAccounts = accounts.filter((account) => {
     if (account.provider !== "nex") return false;
     if (!effectiveBrandId || account.brand_id !== effectiveBrandId) return false;
@@ -365,6 +366,9 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
           <div><dt>Título</dt><dd>{item.title}</dd></div>
           <div><dt>Estado</dt><dd>{stateLabels[state] ?? item.state}</dd></div>
           <div><dt>Perfil</dt><dd>{assignedBrandName}</dd></div>
+          {mcpOrigin && (
+            <div><dt>Origen</dt><dd><span className="mcp-origin-chip">{mcpOrigin}</span></dd></div>
+          )}
           <div><dt>Canales previstos</dt><dd>{item.channels || "Sin canales asignados"}</dd></div>
           <div><dt>Fecha y hora</dt><dd>{scheduledDisplay}</dd></div>
           {scheduledAccount && (
@@ -457,6 +461,12 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
       <span>{item.asset_name} · {formatFileSize(item.asset_size)}</span>
     </div>}
   </div>;
+}
+
+function formatMcpOrigin(item: Pick<ContentItem, "source_kind" | "source_client">): string | null {
+  if (item.source_kind !== "mcp") return null;
+  const client = item.source_client?.trim();
+  return client ? `MCP · ${client}` : "MCP";
 }
 
 function ContentEditorDialog({
@@ -687,6 +697,7 @@ function LibraryContent() {
             const isVideo = Boolean(item.asset_key && item.asset_content_type?.startsWith("video/"));
             const isImage = Boolean(item.asset_key && item.asset_content_type?.startsWith("image/"));
             const formatLabel = isVideo ? "VIDEO" : isImage ? "IMAGEN" : item.asset_key ? "ARCHIVO" : "GUION";
+            const mcpOrigin = formatMcpOrigin(item);
             const cardAssetUrl = `/api/content/${encodeURIComponent(item.id)}/asset`;
             return (
               <li className="library-card-item" key={item.id}>
@@ -719,6 +730,7 @@ function LibraryContent() {
                           {brand.name}
                         </span>
                       )}
+                      {mcpOrigin && <span className="mcp-origin-chip">{mcpOrigin}</span>}
                       {!item.asset_key && <span className="library-warning">Sin archivo</span>}
                     </div>
                     <h3>{item.title}</h3>

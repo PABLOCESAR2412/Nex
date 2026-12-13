@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.12.6";
+export const APP_VERSION = "0.13.6";
 
 export type ReleaseChangeType = "Feature" | "Bug" | "Fix" | "UI";
 export type ReleaseComplexity = "Baja" | "Media" | "Alta";
@@ -26,6 +26,15 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.13.6",
+    date: "2026-12-13",
+    summary: "Etiquetas de origen MCP en Biblioteca y transiciones limpias sin rebotes.",
+    changes: [
+      { type: "Feature", complexity: "Alta", text: "Etiquetado automático de contenido creado vía MCP (source_kind y source_client) visible en tarjetas y ficha de Biblioteca." },
+      { type: "UI", complexity: "Media", text: "Eliminadas animaciones direccionales y desplazamientos en filtros y vistas de Biblioteca." },
+    ],
+  },
   {
     version: "0.12.6",
     date: "2026-12-13",

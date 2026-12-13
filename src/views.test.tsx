@@ -471,17 +471,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.12.6 below the user profile and opens collapsed changelog items with tags", async () => {
+  it("shows app version v0.13.6 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.12.6" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.13.6" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.12.6");
+    expect(versionButton).toHaveTextContent("v0.13.6");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.12.6").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Panel de analíticas e interacciones de Instagram y TikTok en Cuentas.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.11.6")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.13.6").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Etiquetas de origen MCP en Biblioteca y transiciones limpias sin rebotes.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.12.6")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
 
     const detailsList = dialog.querySelectorAll("details.changelog-entry");
@@ -779,5 +779,41 @@ describe("Nex views smoke", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("shows MCP origin badge on Biblioteca card and in Ficha de recurso", async () => {
+    vi.mocked(listContentFn).mockResolvedValue([
+      {
+        id: "c-mcp-1",
+        brand_id: null,
+        title: "Reel generado desde MCP",
+        description: "Resumen automático",
+        script: "Escena 1",
+        type: "video",
+        state: "borrador",
+        channels: "Instagram",
+        asset_key: null,
+        asset_name: null,
+        asset_content_type: null,
+        asset_size: null,
+        scheduled_at: null,
+        publish_account_id: null,
+        schedule_status: null,
+        schedule_error: null,
+        source_kind: "mcp",
+        source_client: "Hermes Agent",
+        created_at: "2026-12-13T10:00:00Z",
+        updated_at: "2026-12-13T10:00:00Z",
+      },
+    ]);
+
+    renderRoute("/biblioteca");
+    const cardButton = await screen.findByRole("button", { name: "Abrir Reel generado desde MCP" });
+    expect(within(cardButton).getByText("MCP · Hermes Agent")).toBeInTheDocument();
+
+    fireEvent.click(cardButton);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Origen")).toBeInTheDocument();
+    expect(within(dialog).getByText("MCP · Hermes Agent")).toBeInTheDocument();
   });
 });
