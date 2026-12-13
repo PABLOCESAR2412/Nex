@@ -450,6 +450,64 @@ export function createNexMcpServer(context: NexMcpContext) {
     }
   });
 
+  server.registerTool("update_content", {
+    title: "Update Nex content text",
+    description: "Actualiza uno o más textos de una pieza existente (title, description, script o channels) sin cambiar su archivo ni su programación.",
+    inputSchema: z.object({
+      content_id: z.string().min(1),
+      title: z.string().trim().min(1).max(160).optional(),
+      description: z.string().max(4000).nullable().optional(),
+      script: z.string().max(20000).nullable().optional(),
+      channels: z.string().max(200).nullable().optional(),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    scopeChallenge: requireScopes("nex:write"),
+  }, async ({ content_id, title, description, script, channels }) => {
+    const sets: string[] = [];
+    const values: unknown[] = [];
+    if (title !== undefined) {
+      sets.push("title = ?");
+      values.push(title);
+    }
+    if (description !== undefined) {
+      sets.push("description = ?");
+      values.push(description === null ? null : description.trim() || null);
+    }
+    if (script !== undefined) {
+      sets.push("script = ?");
+      values.push(script === null ? null : script || null);
+    }
+    if (channels !== undefined) {
+      sets.push("channels = ?");
+      values.push(channels === null ? null : channels.trim() || null);
+    }
+    if (sets.length === 0) {
+      return failure("Indica al menos un campo para actualizar (title, description, script o channels).");
+    }
+
+    try {
+      const db = getDb();
+      const updated = await db.prepare(
+        `UPDATE content_items SET ${sets.join(", ")}, updated_at = datetime('now')
+         WHERE id = ? AND user_id = ?
+         RETURNING id, brand_id, title, description, script, type, state, channels, updated_at`,
+      ).bind(...values, content_id, userId).first<Record<string, unknown>>();
+      if (!updated) return failure("No se encontró la pieza de contenido.");
+
+      await recordActivity(db, {
+        code: "MCP_CONTENT_UPDATE",
+        userId,
+        method: "PUT",
+        path: "/api/mcp/content",
+        summary: `Actualizó textos por MCP en «${String(updated.title ?? content_id)}»`,
+        response: updated,
+      });
+      return result(updated);
+    } catch {
+      return failure("Nex no pudo actualizar los textos de la pieza.");
+    }
+  });
+
   server.registerTool("move_content_to_brand", {
     title: "Move Nex content to brand",
     description: "Asigna o mueve una pieza de contenido del usuario autenticado a una marca activa, o la deja sin marca si brand_id es null.",

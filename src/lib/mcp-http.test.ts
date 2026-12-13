@@ -87,7 +87,7 @@ describe("MCP HTTP authorization gate", () => {
     expect(body.result.tools[2]?.securitySchemes).toBeUndefined();
   });
 
-  it.each(["2025-11-25", "2026-07-28"])("serves all 19 tools over MCP %s without pagination", async (version) => {
+  it.each(["2025-11-25", "2026-07-28"])("serves all 20 tools over MCP %s without pagination", async (version) => {
     const token = `nex_access_${"a".repeat(43)}`;
     mocks.resolveMcpAccessToken.mockResolvedValue({
       token,
@@ -119,7 +119,8 @@ describe("MCP HTTP authorization gate", () => {
     const body = await readRpcResponse(response) as { result: { nextCursor?: string; tools: Array<{ name: string; securitySchemes?: unknown; _meta?: Record<string, unknown> }> } };
     const tools = new Map(body.result.tools.map((tool) => [tool.name, tool]));
     expect(body.result.nextCursor).toBeUndefined();
-    expect(tools.size).toBe(19);
+    expect(tools.size).toBe(20);
+    expect(tools.get("update_content")?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["nex:write"] }]);
     expect(tools.get("create_video_upload_url")?.securitySchemes).toEqual([{ type: "oauth2", scopes: ["nex:write"] }]);
     expect(tools.get("get_profile")).toMatchObject({
       securitySchemes: [{ type: "oauth2", scopes: ["nex:read"] }],

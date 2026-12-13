@@ -471,17 +471,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.16.6 below the user profile and opens collapsed changelog items with tags", async () => {
+  it("shows app version v0.16.7 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.16.6" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.16.7" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.16.6");
+    expect(versionButton).toHaveTextContent("v0.16.7");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.16.6").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Panel directo Publicar y programar en la Ficha de recurso de Biblioteca.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.15.6")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.16.7").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Nueva herramienta MCP update_content para editar textos de piezas existentes.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.16.6")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
 
     const detailsList = dialog.querySelectorAll("details.changelog-entry");

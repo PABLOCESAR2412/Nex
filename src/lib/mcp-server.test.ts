@@ -172,6 +172,7 @@ describe("Nex MCP server", () => {
     const body = await readMcpResponse(response) as { result: { tools: Array<{ name: string }> } };
     const names = body.result.tools.map((tool) => tool.name);
 
+    expect(names).toContain("update_content");
     expect(names).toContain("create_video_upload_url");
     expect(names).toContain("start_video_upload");
     expect(names).toContain("upload_video_part");
@@ -183,7 +184,7 @@ describe("Nex MCP server", () => {
     expect(names).toContain("schedule_social_publish");
     expect(names).toContain("list_brands");
     expect(names).toContain("move_content_to_brand");
-    expect(names).toHaveLength(19);
+    expect(names).toHaveLength(20);
     expect(names).not.toContain("upload_content_from_url");
   });
 
@@ -652,5 +653,37 @@ describe("Nex MCP server", () => {
       token,
     );
     expect(reusedRes.status).toBe(401);
+  });
+
+  it("updates existing content text fields via update_content", async () => {
+    const empty = await toolResponse("update_content", { content_id: "c-1" }, 37);
+    expect(await readMcpResponse(empty)).toMatchObject({
+      result: { isError: true },
+    });
+
+    const updatedRow = {
+      id: "c-1",
+      brand_id: "brand-1",
+      title: "Título nuevo",
+      description: "Descripción nueva",
+      script: "Guion editado",
+      type: "video",
+      state: "borrador",
+      channels: "Instagram, TikTok",
+      updated_at: "2026-12-13 15:35:00",
+    };
+    db.first
+      .mockResolvedValueOnce(updatedRow)
+      .mockResolvedValueOnce({ name: "Pablo", email: "pablo@example.com" });
+
+    const res = await callTool("update_content", {
+      content_id: "c-1",
+      title: "Título nuevo",
+      description: "Descripción nueva",
+      script: "Guion editado",
+      channels: "Instagram, TikTok",
+    }, 38);
+    expect(res).toEqual(updatedRow);
+    expect(db.bind).toHaveBeenCalledWith("Título nuevo", "Descripción nueva", "Guion editado", "Instagram, TikTok", "c-1", "user-test-id");
   });
 });
