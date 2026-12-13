@@ -135,7 +135,7 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
     ?? (validAccounts.length === 1 ? validAccounts[0] : undefined);
   const [publicationJobs, setPublicationJobs] = useState<Record<string, string>>({});
   const publishLabel = publishing ? "Procesando…"
-    : !selectedAccount ? "Enviar video"
+    : !selectedAccount ? "Publicar / Enviar ahora"
       : publicationJobs[selectedAccount.id] ? "Consultar estado"
         : selectedAccount.platform === "TikTok" ? "Enviar a TikTok" : "Publicar Reel";
 
@@ -168,6 +168,75 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
       setMessage("Cambios guardados.");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "No se pudieron guardar los cambios.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function approvePiece() {
+    setMessage(null);
+    setSaving(true);
+    try {
+      const result = await updateContentFn({
+        data: {
+          id: item.id,
+          title: item.title,
+          description: item.description ?? "",
+          script: item.script ?? "",
+          channels: item.channels ?? "",
+          state: "aprobada",
+          scheduledAt: item.scheduled_at ?? null,
+          publishAccountId: item.publish_account_id ?? null,
+          brandId: effectiveBrandId,
+        },
+      });
+      await onChanged();
+      setState((result?.state as ContentState | undefined) ?? "aprobada");
+      setMessage("Pieza aprobada. Ya puedes programarla o publicarla ahora.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "No se pudo aprobar la pieza.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function schedulePublication() {
+    const accountId = selectedAccount?.id ?? scheduleAccountId;
+    if (!accountId || !validAccounts.some((account) => account.id === accountId)) {
+      setMessage("Selecciona una cuenta de destino válida para programar.");
+      return;
+    }
+    if (!scheduledAt) {
+      setMessage("Elige fecha y hora antes de programar la publicación.");
+      return;
+    }
+    const parsedDate = new Date(scheduledAt);
+    if (Number.isNaN(parsedDate.getTime())) {
+      setMessage("Fecha u hora inválida.");
+      return;
+    }
+    setMessage(null);
+    setSaving(true);
+    try {
+      const result = await updateContentFn({
+        data: {
+          id: item.id,
+          title: item.title,
+          description: item.description ?? "",
+          script: item.script ?? "",
+          channels: item.channels ?? "",
+          state: "programada",
+          scheduledAt: parsedDate.toISOString(),
+          publishAccountId: accountId,
+          brandId: effectiveBrandId,
+        },
+      });
+      await onChanged();
+      setState((result?.state as ContentState | undefined) ?? "programada");
+      setScheduleAccountId(accountId);
+      setMessage("Publicación programada correctamente.");
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "No se pudo programar la publicación.");
     } finally {
       setSaving(false);
     }
@@ -330,6 +399,8 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
   }
 
   const assetUrl = `/api/content/${encodeURIComponent(item.id)}/asset`;
+  const hasVideo = Boolean(item.asset_key && item.asset_content_type?.startsWith("video/"));
+  const needsApproval = !["aprobada", "programada", "publicada"].includes(item.state);
   const showScheduleAccount = (state === "programada" || !!scheduledAt) && validAccounts.length > 0;
   const assignedBrandName = brands.find((brand) => brand.id === (brandId || item.brand_id))?.name ?? "Sin perfil asignado";
   const scheduledDisplay = item.scheduled_at
@@ -388,15 +459,105 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
             : <p>Aún no hay guion guardado para esta pieza.</p>}
         </div>
 
-        {["aprobada", "publicada"].includes(item.state) && validAccounts.length > 0 && (
-          <div className="publish-social-control">
-            <label>Cuenta de destino<select value={selectedAccount?.id ?? ""} onChange={(e) => { setPublishAccountId(e.target.value); setTikTokCaption(null); setMessage(null); }} disabled={publishing}>
-              {validAccounts.length > 1 && <option value="">Selecciona una cuenta</option>}
-              {validAccounts.map((account) => <option key={account.id} value={account.id}>{account.platform} · {accountLabel(account, accounts)} · {providerLabel(account)}</option>)}
-            </select></label>
-            <button className="primary-button" type="button" disabled={!selectedAccount || saving || uploading || publishing} onClick={() => void publishVideo()}>{publishLabel}</button>
+        <section className="library-next-steps-card" aria-label="Publicar y programar">
+          <div className="library-next-steps-head">
+            <h4>Publicar y programar</h4>
+            <p className="library-next-steps-hint">
+              {!hasVideo
+                ? "Paso siguiente: sube un video MP4 o MOV para habilitar la aprobación y publicación."
+                : needsApproval
+                  ? "Paso siguiente: aprueba la pieza para habilitar el envío directo o prográmala para una fecha."
+                  : item.state === "programada"
+                    ? "La pieza está programada. Puedes ajustar la fecha/cuenta o enviarla ahora."
+                    : "Pieza lista para publicar ahora o programar en tu calendario."}
+            </p>
           </div>
-        )}
+          {!hasVideo ? (
+            <div className="library-next-steps-actions">
+              <label className="primary-button file-button">
+                <Icon><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m17 8-5-5-5 5" /><path d="M12 3v12" /></Icon>
+                <span>{uploading ? `Subiendo (${progress}%)…` : "Subir video (MP4/MOV)"}</span>
+                <input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={uploading || saving} onChange={(e) => { const file = e.currentTarget.files?.[0]; if (file) void upload(file); e.currentTarget.value = ""; }} />
+              </label>
+            </div>
+          ) : (
+            <div className="library-next-steps-body">
+              {needsApproval && (
+                <div className="library-next-steps-approve">
+                  <button
+                    className="primary-button"
+                    type="button"
+                    disabled={saving || uploading || publishing}
+                    onClick={() => void approvePiece()}
+                  >
+                    <Icon><path d="M20 6 9 17l-5-5" /></Icon>
+                    <span>{saving ? "Aprobando…" : "Aprobar pieza"}</span>
+                  </button>
+                </div>
+              )}
+              {validAccounts.length > 0 ? (
+                <>
+                  <div className="library-next-steps-grid">
+                    <label>
+                      Cuenta de destino
+                      <select
+                        value={selectedAccount?.id ?? ""}
+                        onChange={(e) => {
+                          setPublishAccountId(e.target.value);
+                          setScheduleAccountId(e.target.value);
+                          setTikTokCaption(null);
+                          setMessage(null);
+                        }}
+                        disabled={publishing || saving}
+                      >
+                        {validAccounts.length > 1 && <option value="">Selecciona una cuenta</option>}
+                        {validAccounts.map((account) => (
+                          <option key={account.id} value={account.id}>
+                            {account.platform} · {accountLabel(account, accounts)} · {providerLabel(account)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Fecha y hora
+                      <input
+                        type="datetime-local"
+                        value={scheduledAt}
+                        onChange={(e) => setScheduledAt(e.target.value)}
+                        disabled={publishing || saving}
+                      />
+                    </label>
+                  </div>
+                  <div className="library-next-steps-actions">
+                    <button
+                      className="quiet-button"
+                      type="button"
+                      disabled={!selectedAccount || !scheduledAt || saving || uploading || publishing}
+                      onClick={() => void schedulePublication()}
+                    >
+                      <Icon><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></Icon>
+                      <span>Programar publicación</span>
+                    </button>
+                    <button
+                      className="primary-button"
+                      type="button"
+                      disabled={!selectedAccount || needsApproval || saving || uploading || publishing}
+                      onClick={() => void publishVideo()}
+                    >
+                      <span>{publishLabel}</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="library-next-steps-empty">
+                  {needsProfileIsolationNotice
+                    ? "Asigna esta pieza a un perfil con una cuenta de Instagram o TikTok conectada para poder programarla o publicarla."
+                    : "No hay cuentas compatibles conectadas en este perfil para este formato de video."}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
       </div>
     ) : (
       <form className="content-edit-form" onSubmit={save}>

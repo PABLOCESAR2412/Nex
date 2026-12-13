@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.15.6";
+export const APP_VERSION = "0.16.6";
 
 export type ReleaseChangeType = "Feature" | "Bug" | "Fix" | "UI";
 export type ReleaseComplexity = "Baja" | "Media" | "Alta";
@@ -26,6 +26,14 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.16.6",
+    date: "2026-12-13",
+    summary: "Panel directo Publicar y programar en la Ficha de recurso de Biblioteca.",
+    changes: [
+      { type: "UI", complexity: "Media", text: "Añadido panel Publicar y programar en modo lectura de la Ficha de recurso con subida de video, aprobación directa, selector de cuenta, fecha/hora y envío inmediato." },
+    ],
+  },
   {
     version: "0.15.6",
     date: "2026-12-13",

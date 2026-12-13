@@ -471,17 +471,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.15.6 below the user profile and opens collapsed changelog items with tags", async () => {
+  it("shows app version v0.16.6 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.15.6" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.16.6" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.15.6");
+    expect(versionButton).toHaveTextContent("v0.16.6");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.15.6").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Subida directa de videos MP4/MOV por MCP sin base64 mediante URL PUT de un solo uso.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.14.6")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.16.6").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Panel directo Publicar y programar en la Ficha de recurso de Biblioteca.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.15.6")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
 
     const detailsList = dialog.querySelectorAll("details.changelog-entry");
@@ -815,5 +815,47 @@ describe("Nex views smoke", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Origen")).toBeInTheDocument();
     expect(within(dialog).getByText("MCP · Hermes Agent")).toBeInTheDocument();
+  });
+
+  it("shows Publicar y programar panel with Aprobar pieza and Programar publicación in Ficha de recurso read mode", async () => {
+    vi.mocked(listBrandsFn).mockResolvedValue([
+      { id: "brand-1", name: "Estudio Norte", description: null, color: "#a9c094", archived_at: null, created_at: "2026-12-01T10:00:00Z", content_count: 1, account_count: 1 },
+    ]);
+    vi.mocked(listSocialAccountsFn).mockResolvedValue({
+      configured: { Instagram: true, TikTok: false, Buffer: false },
+      accounts: [{
+        id: "acc-ig-1", brand_id: "brand-1", platform: "Instagram", provider: "nex", handle: "@norte_ig",
+        status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null,
+      }],
+    });
+    vi.mocked(listContentFn).mockResolvedValue([
+      {
+        id: "c-video-1",
+        brand_id: "brand-1",
+        title: "Video listo para aprobar",
+        description: "Desc",
+        script: "Guion",
+        type: "video",
+        state: "borrador",
+        channels: "Instagram",
+        asset_key: "users/test/video.mp4",
+        asset_name: "video.mp4",
+        asset_content_type: "video/mp4",
+        asset_size: 1024,
+        scheduled_at: null,
+        publish_account_id: null,
+        schedule_status: null,
+        schedule_error: null,
+        created_at: "2026-12-13T10:00:00Z",
+        updated_at: "2026-12-13T10:00:00Z",
+      },
+    ]);
+
+    renderRoute("/biblioteca");
+    fireEvent.click(await screen.findByRole("button", { name: "Abrir Video listo para aprobar" }));
+    const panel = await screen.findByRole("region", { name: "Publicar y programar" });
+    expect(within(panel).getByRole("button", { name: "Aprobar pieza" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Programar publicación" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Publicar Reel" })).toBeDisabled();
   });
 });
