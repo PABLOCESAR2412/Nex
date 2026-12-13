@@ -1,5 +1,6 @@
 import { McpServer, requireScopes, type AuthInfo, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod/v4";
+import { recordActivity } from "./activity";
 import { brandTargetError, ownedBrandId } from "./brands";
 import { getAssets, getDb, getRuntimeEnv, newId } from "./db";
 import { callPublishHandler, type PublishPayload } from "./social-publish";
@@ -9,7 +10,7 @@ import { LIBRARY_FILTERS, matchesLibraryFilter, type LibraryFilterItem } from ".
 import type { SocialPlatformKey, SocialProvider } from "./publish-state";
 import { planSchedule, type ScheduleCurrent } from "./content-schedule";
 
-const SERVER_INSTRUCTIONS = "Crea una pieza con create_content, con su título y descripción. Si el usuario trabaja con varias marcas/perfiles, usa list_brands y pasa brand_id al crear o listar. Nunca publiques ni programes una pieza en una cuenta de otro perfil (ni en una cuenta sin perfil si la pieza pertenece a uno): filtra siempre list_social_accounts por el brand_id de la pieza. Adjunta el archivo con start_video_upload, envía las partes directamente por HTTP PUT desde el equipo que tiene el video y termina con complete_video_upload. Si el usuario aprueba la pieza, usa approve_video_content. Publicar o enviar un video a una plataforma externa requiere la confirmación explícita del usuario para esa cuenta.";
+const SERVER_INSTRUCTIONS = "Crea una pieza con create_content, con su título y descripción. Si el usuario trabaja con varias marcas/perfiles, usa list_brands y pasa brand_id al crear o listar. Nunca publiques ni programes una pieza en una cuenta de otro perfil (ni en una cuenta sin perfil si la pieza pertenece a uno): filtra siempre list_social_accounts por el brand_id de la pieza. Para subir archivos locales MP4/MOV desde terminal sin base64, usa create_video_upload_url y envía el archivo con curl o Invoke-RestMethod (PUT binario). Si el usuario aprueba la pieza, usa approve_video_content. Publicar o enviar un video a una plataforma externa requiere la confirmación explícita del usuario para esa cuenta.";
 const VIDEO_PART_SIZE = 8 * 1024 * 1024;
 const MAX_VIDEO_SIZE = 1024 * 1024 * 1024;
 
@@ -64,6 +65,102 @@ function expectedPartSize(fileSize: number, partNumber: number) {
 async function saveVideoPart(upload: PendingVideoUpload, partNumber: number, data: ArrayBuffer | ReadableStream) {
   const part = await getAssets().resumeMultipartUpload(upload.asset_key, upload.upload_id).uploadPart(partNumber, data);
   return { part_number: part.partNumber, etag: part.etag };
+}
+
+type DirectUploadRow = {
+  user_id: string;
+  content_id: string;
+  filename: string;
+  content_type: string;
+  max_bytes: number;
+};
+
+export async function handleMcpDirectUpload(request: Request, token: string): Promise<Response> {
+  if (!/^nex_direct_[A-Za-z0-9_-]{43}$/.test(token)) {
+    return Response.json({ error: "El enlace de subida no es válido." }, { status: 401, headers: { "cache-control": "no-store" } });
+  }
+  if (!request.body) {
+    return Response.json({ error: "Envía el archivo binario en el cuerpo de la petición PUT." }, { status: 400, headers: { "cache-control": "no-store" } });
+  }
+
+  const contentLengthHeader = request.headers.get("content-length");
+  const declaredLength = contentLengthHeader !== null ? Number(contentLengthHeader) : null;
+  if (declaredLength !== null && (!Number.isFinite(declaredLength) || declaredLength <= 0)) {
+    return Response.json({ error: "El archivo no puede estar vacío." }, { status: 400, headers: { "cache-control": "no-store" } });
+  }
+
+  const db = getDb();
+  const tokenHash = await sha256Hex(token);
+  const nowIso = new Date().toISOString();
+  const upload = await db.prepare(
+    `UPDATE mcp_direct_uploads SET used_at = datetime('now')
+     WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+     RETURNING user_id, content_id, filename, content_type, max_bytes`,
+  ).bind(tokenHash, nowIso).first<DirectUploadRow>();
+
+  if (!upload) {
+    return Response.json({ error: "El enlace de subida venció, ya fue usado o no es válido." }, { status: 401, headers: { "cache-control": "no-store" } });
+  }
+  if (declaredLength !== null && declaredLength > upload.max_bytes) {
+    return Response.json({ error: "El archivo supera el tamaño máximo autorizado." }, { status: 413, headers: { "cache-control": "no-store" } });
+  }
+
+  const current = await db.prepare(
+    `SELECT asset_key, (${canReplaceVideoAssetSql}) AS can_replace FROM content_items WHERE id = ? AND user_id = ?`,
+  ).bind(upload.content_id, upload.user_id).first<{ asset_key: string | null; can_replace: number }>();
+  if (!current) {
+    return Response.json({ error: "No se encontró la pieza de contenido." }, { status: 404, headers: { "cache-control": "no-store" } });
+  }
+  if (!current.can_replace) {
+    return Response.json({ error: "Espera a que termine el envío a la red social para reemplazar el video." }, { status: 409, headers: { "cache-control": "no-store" } });
+  }
+
+  const objectKey = `users/${upload.user_id}/content/${upload.content_id}/${newId()}`;
+  const bucket = getAssets();
+  let object: R2Object | null = null;
+  try {
+    object = await bucket.put(objectKey, request.body, { httpMetadata: { contentType: upload.content_type } });
+  } catch {
+    return Response.json({ error: "Nex no pudo guardar el video en R2." }, { status: 502, headers: { "cache-control": "no-store" } });
+  }
+  if (!object || object.size <= 0 || object.size > upload.max_bytes) {
+    await bucket.delete(objectKey).catch(() => undefined);
+    const status = object && object.size > upload.max_bytes ? 413 : 400;
+    return Response.json({ error: status === 413 ? "El archivo supera el tamaño máximo autorizado." : "El archivo recibido está vacío." }, { status, headers: { "cache-control": "no-store" } });
+  }
+
+  const updated = await db.prepare(
+    `UPDATE content_items
+     SET asset_key = ?, asset_name = ?, asset_content_type = ?, asset_size = ?, updated_at = datetime('now')
+     WHERE id = ? AND user_id = ? AND asset_key IS ? AND (${canReplaceVideoAssetSql})`,
+  ).bind(objectKey, upload.filename, upload.content_type, object.size, upload.content_id, upload.user_id, current.asset_key).run();
+
+  if (updated.meta.changes !== 1) {
+    await bucket.delete(objectKey).catch(() => undefined);
+    return Response.json({ error: "La pieza cambió o se está publicando. Genera un nuevo enlace de subida." }, { status: 409, headers: { "cache-control": "no-store" } });
+  }
+
+  if (current.asset_key && current.asset_key !== objectKey) {
+    await bucket.delete(current.asset_key).catch(() => undefined);
+  }
+
+  const payload = {
+    ok: true,
+    content_id: upload.content_id,
+    filename: upload.filename,
+    content_type: upload.content_type,
+    size_bytes: object.size,
+  };
+  await recordActivity(db, {
+    code: "MCP_DIRECT_UPLOAD",
+    userId: upload.user_id,
+    method: "PUT",
+    path: "/api/mcp/upload",
+    summary: `Subió video directo por MCP (${upload.filename}, ${object.size} bytes)`,
+    response: payload,
+  });
+
+  return Response.json(payload, { status: 200, headers: { "cache-control": "no-store" } });
 }
 
 export async function putMcpVideoPart(request: Request) {
@@ -377,6 +474,53 @@ export function createNexMcpServer(context: NexMcpContext) {
       }
       return failure("Nex no pudo mover la pieza de marca.");
     }
+  });
+
+  server.registerTool("create_video_upload_url", {
+    title: "Create one-time video upload URL",
+    description: "Genera una URL PUT de un solo uso (válida 15 minutos) para subir un MP4 o MOV directamente a R2 desde terminal con curl o Invoke-RestMethod, sin usar base64.",
+    inputSchema: z.object({
+      content_id: z.string().min(1),
+      filename: z.string().trim().min(1).max(200),
+      content_type: z.enum(["video/mp4", "video/quicktime"]),
+      size_bytes: z.number().int().min(1).max(MAX_VIDEO_SIZE),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    scopeChallenge: requireScopes("nex:write"),
+  }, async ({ content_id, filename, content_type, size_bytes }) => {
+    const db = getDb();
+    const content = await db.prepare(
+      `SELECT id, (${canReplaceVideoAssetSql}) AS can_replace FROM content_items WHERE id = ? AND user_id = ?`,
+    ).bind(content_id, userId).first<{ id: string; can_replace: number }>();
+    if (!content) return failure("No se encontró la pieza de contenido del usuario autorizado.");
+    if (!content.can_replace) return failure("Espera a que termine el envío a la red social para reemplazar el video.");
+
+    const safeFilename = filename.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 255);
+    if (!safeFilename) return failure("El archivo necesita un nombre válido.");
+
+    const token = "nex_direct_" + randomSecret();
+    const tokenHash = await sha256Hex(token);
+    const expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+
+    try {
+      await db.prepare(
+        "INSERT INTO mcp_direct_uploads (token_hash, user_id, content_id, filename, content_type, max_bytes, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      ).bind(tokenHash, userId, content_id, safeFilename, content_type, size_bytes, expiresAt).run();
+    } catch {
+      return failure("Nex no pudo generar la URL de subida directa.");
+    }
+
+    const baseOrigin = request ? new URL(request.url).origin : (getRuntimeEnv().PUBLIC_APP_URL?.trim().replace(/\/+$/, "") || "https://nex.invalid");
+    const uploadUrl = `${baseOrigin}/api/mcp/upload/${token}`;
+    const escapedName = safeFilename.replace(/"/g, '\\"');
+    return result({
+      upload_url: uploadUrl,
+      method: "PUT",
+      headers: { "Content-Type": content_type },
+      expires_at: expiresAt,
+      curl_command: `curl -X PUT -H "Content-Type: ${content_type}" --data-binary "@${escapedName}" "${uploadUrl}"`,
+      powershell_command: `Invoke-RestMethod -Method Put -Uri "${uploadUrl}" -ContentType "${content_type}" -InFile "${escapedName}"`,
+    });
   });
 
   server.registerTool("start_video_upload", {

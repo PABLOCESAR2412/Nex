@@ -1,6 +1,6 @@
 import { createMcpHandler, type AuthInfo } from "@modelcontextprotocol/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createNexMcpServer, putMcpVideoPart } from "./mcp-server";
+import { createNexMcpServer, handleMcpDirectUpload, putMcpVideoPart } from "./mcp-server";
 import { handleMcpRequest } from "./mcp-http";
 import { sha256Hex } from "./instagram";
 
@@ -15,6 +15,7 @@ const db = vi.hoisted(() => ({
 const assets = vi.hoisted(() => ({
   createMultipartUpload: vi.fn(),
   resumeMultipartUpload: vi.fn(),
+  put: vi.fn(),
   delete: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -171,6 +172,7 @@ describe("Nex MCP server", () => {
     const body = await readMcpResponse(response) as { result: { tools: Array<{ name: string }> } };
     const names = body.result.tools.map((tool) => tool.name);
 
+    expect(names).toContain("create_video_upload_url");
     expect(names).toContain("start_video_upload");
     expect(names).toContain("upload_video_part");
     expect(names).toContain("complete_video_upload");
@@ -181,7 +183,7 @@ describe("Nex MCP server", () => {
     expect(names).toContain("schedule_social_publish");
     expect(names).toContain("list_brands");
     expect(names).toContain("move_content_to_brand");
-    expect(names).toHaveLength(18);
+    expect(names).toHaveLength(19);
     expect(names).not.toContain("upload_content_from_url");
   });
 
@@ -586,5 +588,69 @@ describe("Nex MCP server", () => {
       result: { isError: true, content: [{ type: "text", text: expect.stringContaining("no se permite cruzar perfiles") }] },
     });
     expect(db.run).not.toHaveBeenCalled();
+  });
+
+  it("creates a one-time direct video upload URL and accepts binary PUT without base64", async () => {
+    db.first.mockResolvedValueOnce({ id: "c-direct", can_replace: 1 });
+    const created = await callTool("create_video_upload_url", {
+      content_id: "c-direct",
+      filename: "dato-curioso.mp4",
+      content_type: "video/mp4",
+      size_bytes: 1024,
+    }, 36);
+
+    expect(created).toMatchObject({
+      upload_url: expect.stringMatching(/^https:\/\/nex\.example\/api\/mcp\/upload\/nex_direct_[A-Za-z0-9_-]{43}$/),
+      method: "PUT",
+      headers: { "Content-Type": "video/mp4" },
+      curl_command: expect.stringContaining("curl -X PUT"),
+      powershell_command: expect.stringContaining("Invoke-RestMethod -Method Put"),
+    });
+
+    const uploadUrl = new URL(String(created.upload_url));
+    const token = uploadUrl.pathname.split("/").pop()!;
+
+    // Successful one-time PUT upload
+    db.first
+      .mockResolvedValueOnce({
+        user_id: "user-test-id",
+        content_id: "c-direct",
+        filename: "dato-curioso.mp4",
+        content_type: "video/mp4",
+        max_bytes: 1024,
+      })
+      .mockResolvedValueOnce({ asset_key: null, can_replace: 1 })
+      .mockResolvedValueOnce({ name: "Pablo", email: "pablo@example.com" });
+    assets.put.mockResolvedValueOnce({ size: 512 });
+
+    const putRes = await handleMcpDirectUpload(
+      new Request(uploadUrl, {
+        method: "PUT",
+        headers: { "content-type": "video/mp4", "content-length": "512" },
+        body: new Uint8Array(512),
+      }),
+      token,
+    );
+    expect(putRes.status).toBe(200);
+    expect(await putRes.json()).toEqual({
+      ok: true,
+      content_id: "c-direct",
+      filename: "dato-curioso.mp4",
+      content_type: "video/mp4",
+      size_bytes: 512,
+    });
+    expect(assets.put).toHaveBeenCalledTimes(1);
+
+    // Reused / expired token returns 401
+    db.first.mockResolvedValueOnce(null);
+    const reusedRes = await handleMcpDirectUpload(
+      new Request(uploadUrl, {
+        method: "PUT",
+        headers: { "content-type": "video/mp4", "content-length": "512" },
+        body: new Uint8Array(512),
+      }),
+      token,
+    );
+    expect(reusedRes.status).toBe(401);
   });
 });

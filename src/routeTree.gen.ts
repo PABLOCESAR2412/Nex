@@ -32,6 +32,7 @@ import { Route as ApiSocialInsightsRouteImport } from './routes/api.social.insig
 import { Route as DotwellKnownOauthProtectedResourceApiMcpRouteImport } from './routes/[.]well-known.oauth-protected-resource.api.mcp'
 import { Route as ApiContentIdAssetRouteImport } from './routes/api/content.$id.asset'
 import { Route as ApiContentIdUploadRouteImport } from './routes/api/content.$id.upload'
+import { Route as ApiMcpUploadTokenRouteImport } from './routes/api.mcp.upload.$token'
 import { Route as ApiSocialBufferDisconnectRouteImport } from './routes/api.social.buffer.disconnect'
 import { Route as ApiSocialBufferPublishRouteImport } from './routes/api.social.buffer.publish'
 import { Route as ApiSocialBufferSyncRouteImport } from './routes/api.social.buffer.sync'
@@ -164,6 +165,11 @@ const ApiContentIdUploadRoute = ApiContentIdUploadRouteImport.update({
   path: '/api/content/$id/upload',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMcpUploadTokenRoute = ApiMcpUploadTokenRouteImport.update({
+  id: '/upload/$token',
+  path: '/upload/$token',
+  getParentRoute: () => ApiMcpRoute,
+} as any)
 const ApiSocialBufferDisconnectRoute =
   ApiSocialBufferDisconnectRouteImport.update({
     id: '/api/social/buffer/disconnect',
@@ -258,7 +264,7 @@ export interface FileRoutesByFullPath {
   '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/activity': typeof ApiActivityRoute
-  '/api/mcp': typeof ApiMcpRoute
+  '/api/mcp': typeof ApiMcpRouteWithChildren
   '/api/version': typeof ApiVersionRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
@@ -268,6 +274,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/api/content/$id/asset': typeof ApiContentIdAssetRoute
   '/api/content/$id/upload': typeof ApiContentIdUploadRoute
+  '/api/mcp/upload/$token': typeof ApiMcpUploadTokenRoute
   '/api/social/buffer/disconnect': typeof ApiSocialBufferDisconnectRoute
   '/api/social/buffer/publish': typeof ApiSocialBufferPublishRoute
   '/api/social/buffer/sync': typeof ApiSocialBufferSyncRoute
@@ -297,7 +304,7 @@ export interface FileRoutesByTo {
   '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/activity': typeof ApiActivityRoute
-  '/api/mcp': typeof ApiMcpRoute
+  '/api/mcp': typeof ApiMcpRouteWithChildren
   '/api/version': typeof ApiVersionRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
@@ -307,6 +314,7 @@ export interface FileRoutesByTo {
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/api/content/$id/asset': typeof ApiContentIdAssetRoute
   '/api/content/$id/upload': typeof ApiContentIdUploadRoute
+  '/api/mcp/upload/$token': typeof ApiMcpUploadTokenRoute
   '/api/social/buffer/disconnect': typeof ApiSocialBufferDisconnectRoute
   '/api/social/buffer/publish': typeof ApiSocialBufferPublishRoute
   '/api/social/buffer/sync': typeof ApiSocialBufferSyncRoute
@@ -337,7 +345,7 @@ export interface FileRoutesById {
   '/terminos': typeof TerminosRoute
   '/.well-known/oauth-authorization-server': typeof DotwellKnownOauthAuthorizationServerRoute
   '/api/activity': typeof ApiActivityRoute
-  '/api/mcp': typeof ApiMcpRoute
+  '/api/mcp': typeof ApiMcpRouteWithChildren
   '/api/version': typeof ApiVersionRoute
   '/oauth/authorize': typeof OauthAuthorizeRoute
   '/oauth/register': typeof OauthRegisterRoute
@@ -347,6 +355,7 @@ export interface FileRoutesById {
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/api/content/$id/asset': typeof ApiContentIdAssetRoute
   '/api/content/$id/upload': typeof ApiContentIdUploadRoute
+  '/api/mcp/upload/$token': typeof ApiMcpUploadTokenRoute
   '/api/social/buffer/disconnect': typeof ApiSocialBufferDisconnectRoute
   '/api/social/buffer/publish': typeof ApiSocialBufferPublishRoute
   '/api/social/buffer/sync': typeof ApiSocialBufferSyncRoute
@@ -388,6 +397,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-protected-resource/api/mcp'
     | '/api/content/$id/asset'
     | '/api/content/$id/upload'
+    | '/api/mcp/upload/$token'
     | '/api/social/buffer/disconnect'
     | '/api/social/buffer/publish'
     | '/api/social/buffer/sync'
@@ -427,6 +437,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-protected-resource/api/mcp'
     | '/api/content/$id/asset'
     | '/api/content/$id/upload'
+    | '/api/mcp/upload/$token'
     | '/api/social/buffer/disconnect'
     | '/api/social/buffer/publish'
     | '/api/social/buffer/sync'
@@ -466,6 +477,7 @@ export interface FileRouteTypes {
     | '/.well-known/oauth-protected-resource/api/mcp'
     | '/api/content/$id/asset'
     | '/api/content/$id/upload'
+    | '/api/mcp/upload/$token'
     | '/api/social/buffer/disconnect'
     | '/api/social/buffer/publish'
     | '/api/social/buffer/sync'
@@ -496,7 +508,7 @@ export interface RootRouteChildren {
   TerminosRoute: typeof TerminosRoute
   DotwellKnownOauthAuthorizationServerRoute: typeof DotwellKnownOauthAuthorizationServerRoute
   ApiActivityRoute: typeof ApiActivityRoute
-  ApiMcpRoute: typeof ApiMcpRoute
+  ApiMcpRoute: typeof ApiMcpRouteWithChildren
   ApiVersionRoute: typeof ApiVersionRoute
   OauthAuthorizeRoute: typeof OauthAuthorizeRoute
   OauthRegisterRoute: typeof OauthRegisterRoute
@@ -685,6 +697,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiContentIdUploadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mcp/upload/$token': {
+      id: '/api/mcp/upload/$token'
+      path: '/upload/$token'
+      fullPath: '/api/mcp/upload/$token'
+      preLoaderRoute: typeof ApiMcpUploadTokenRouteImport
+      parentRoute: typeof ApiMcpRoute
+    }
     '/api/social/buffer/disconnect': {
       id: '/api/social/buffer/disconnect'
       path: '/api/social/buffer/disconnect'
@@ -786,6 +805,17 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ApiMcpRouteChildren {
+  ApiMcpUploadTokenRoute: typeof ApiMcpUploadTokenRoute
+}
+
+const ApiMcpRouteChildren: ApiMcpRouteChildren = {
+  ApiMcpUploadTokenRoute: ApiMcpUploadTokenRoute,
+}
+
+const ApiMcpRouteWithChildren =
+  ApiMcpRoute._addFileChildren(ApiMcpRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AjustesRoute: AjustesRoute,
@@ -801,7 +831,7 @@ const rootRouteChildren: RootRouteChildren = {
   DotwellKnownOauthAuthorizationServerRoute:
     DotwellKnownOauthAuthorizationServerRoute,
   ApiActivityRoute: ApiActivityRoute,
-  ApiMcpRoute: ApiMcpRoute,
+  ApiMcpRoute: ApiMcpRouteWithChildren,
   ApiVersionRoute: ApiVersionRoute,
   OauthAuthorizeRoute: OauthAuthorizeRoute,
   OauthRegisterRoute: OauthRegisterRoute,

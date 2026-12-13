@@ -471,17 +471,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.14.6 below the user profile and opens collapsed changelog items with tags", async () => {
+  it("shows app version v0.15.6 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.14.6" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.15.6" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.14.6");
+    expect(versionButton).toHaveTextContent("v0.15.6");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.14.6").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Transición uniforme de opacidad entre vistas y aislamiento estricto por perfil en MCP.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.13.6")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.15.6").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Subida directa de videos MP4/MOV por MCP sin base64 mediante URL PUT de un solo uso.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.14.6")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
 
     const detailsList = dialog.querySelectorAll("details.changelog-entry");

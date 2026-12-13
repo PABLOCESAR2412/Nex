@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.14.6";
+export const APP_VERSION = "0.15.6";
 
 export type ReleaseChangeType = "Feature" | "Bug" | "Fix" | "UI";
 export type ReleaseComplexity = "Baja" | "Media" | "Alta";
@@ -26,6 +26,15 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.15.6",
+    date: "2026-12-13",
+    summary: "Subida directa de videos MP4/MOV por MCP sin base64 mediante URL PUT de un solo uso.",
+    changes: [
+      { type: "Feature", complexity: "Media", text: "Nueva herramienta MCP create_video_upload_url que genera un enlace temporal de 15 minutos con comandos curl y PowerShell listos para terminal." },
+      { type: "Feature", complexity: "Media", text: "Nuevo endpoint PUT /api/mcp/upload/:token con consumo atómico de un solo uso, subida directa en streaming a R2 y registro en activity_logs." },
+    ],
+  },
   {
     version: "0.14.6",
     date: "2026-12-13",
