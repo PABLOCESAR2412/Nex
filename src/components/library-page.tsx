@@ -109,6 +109,7 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
   const [message, setMessage] = useState<string | null>(null);
   const [tiktokCaption, setTikTokCaption] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const [videoModalOpen, setVideoModalOpen] = useState(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -433,6 +434,26 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
           </button>
         </div>
 
+        {hasVideo && (
+          <div className="library-read-media">
+            <video src={assetUrl} controls preload="metadata" playsInline className="library-read-video" />
+            <div className="library-read-media-actions">
+              <button type="button" className="quiet-button" onClick={() => setVideoModalOpen(true)}>
+                <Icon><polygon points="6 4 20 12 6 20 6 4" /></Icon>
+                <span>Reproducir en grande</span>
+              </button>
+              <a
+                href={assetUrl}
+                download={item.asset_name || `${item.title}.mp4`}
+                className="quiet-button"
+              >
+                <Icon><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></Icon>
+                <span>Descargar video</span>
+              </a>
+            </div>
+          </div>
+        )}
+
         <dl className="library-read-fields">
           <div><dt>Título</dt><dd>{item.title}</dd></div>
           <div><dt>Estado</dt><dd>{stateLabels[state] ?? item.state}</dd></div>
@@ -617,11 +638,65 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
     />
     {message && <p className="content-feedback" role="status">{message}</p>}
     {tiktokCaption && <label className="content-edit-form content-description">Texto para TikTok<textarea readOnly rows={3} value={tiktokCaption} /></label>}
-    {item.asset_key && <div className="content-asset">
+    {item.asset_key && (editing || !hasVideo) && <div className="content-asset">
       {item.asset_content_type?.startsWith("video/") ? <video src={assetUrl} controls preload="metadata" /> : item.asset_content_type?.startsWith("image/") ? <a href={assetUrl} target="_blank" rel="noreferrer"><img src={assetUrl} alt={item.asset_name ?? item.title} /></a> : <a href={assetUrl}>{item.asset_name ?? "Abrir archivo"}</a>}
       <span>{item.asset_name} · {formatFileSize(item.asset_size)}</span>
     </div>}
+    {hasVideo && videoModalOpen && (
+      <VideoPlayerModal
+        title={item.title}
+        assetUrl={assetUrl}
+        downloadName={item.asset_name || `${item.title}.mp4`}
+        onClose={() => setVideoModalOpen(false)}
+      />
+    )}
   </div>;
+}
+
+function VideoPlayerModal({
+  title,
+  assetUrl,
+  downloadName,
+  onClose,
+}: {
+  title: string;
+  assetUrl: string;
+  downloadName: string;
+  onClose: () => void;
+}) {
+  const modalRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(modalRef, onClose);
+
+  return (
+    <div
+      className="library-video-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        ref={modalRef}
+        className="library-video-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Reproductor de ${title}`}
+      >
+        <div className="library-video-modal-head">
+          <h3>{title}</h3>
+          <div className="library-video-modal-actions">
+            <a href={assetUrl} download={downloadName} className="quiet-button">
+              <Icon><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></Icon>
+              <span>Descargar video</span>
+            </a>
+            <button type="button" className="icon-button" aria-label="Cerrar reproductor" onClick={onClose}>
+              <Icon><path d="M18 6 6 18M6 6l12 12" /></Icon>
+            </button>
+          </div>
+        </div>
+        <video src={assetUrl} controls autoPlay playsInline className="library-video-modal-player" />
+      </div>
+    </div>
+  );
 }
 
 function formatMcpOrigin(item: Pick<ContentItem, "source_kind" | "source_client">): string | null {
@@ -873,7 +948,12 @@ function LibraryContent() {
                     {isImage ? (
                       <img src={cardAssetUrl} alt={item.asset_name ?? item.title} loading="lazy" />
                     ) : isVideo ? (
-                      <video src={cardAssetUrl} muted preload="metadata" />
+                      <>
+                        <video src={`${cardAssetUrl}#t=0.1`} muted preload="metadata" playsInline className="library-card-video" />
+                        <span className="library-card-play-badge" aria-hidden="true">
+                          <Icon><polygon points="6 4 20 12 6 20 6 4" /></Icon>
+                        </span>
+                      </>
                     ) : (
                       <div className="library-card-placeholder" aria-hidden="true">
                         <Icon><path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M17 21H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7l5 5v11a2 2 0 0 1-2 2Z" /></Icon>

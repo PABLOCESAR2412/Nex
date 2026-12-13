@@ -471,17 +471,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.16.7 below the user profile and opens collapsed changelog items with tags", async () => {
+  it("shows app version v0.17.7 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.16.7" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.17.7" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.16.7");
+    expect(versionButton).toHaveTextContent("v0.17.7");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.16.7").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Nueva herramienta MCP update_content para editar textos de piezas existentes.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.16.6")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.17.7").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Previsualización real de video, reproductor modal y descarga directa en Biblioteca.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.16.7")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
 
     const detailsList = dialog.querySelectorAll("details.changelog-entry");
@@ -852,7 +852,18 @@ describe("Nex views smoke", () => {
     ]);
 
     renderRoute("/biblioteca");
-    fireEvent.click(await screen.findByRole("button", { name: "Abrir Video listo para aprobar" }));
+    const cardButton = await screen.findByRole("button", { name: "Abrir Video listo para aprobar" });
+    expect(cardButton.querySelector("video.library-card-video")).not.toBeNull();
+    fireEvent.click(cardButton);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.querySelector("video.library-read-video[controls]")).not.toBeNull();
+    const downloadLink = within(dialog).getByRole("link", { name: "Descargar video" });
+    expect(downloadLink).toHaveAttribute("href", "/api/content/c-video-1/asset");
+    expect(downloadLink).toHaveAttribute("download", "video.mp4");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reproducir en grande" }));
+    const playerModal = await screen.findByRole("dialog", { name: "Reproductor de Video listo para aprobar" });
+    expect(playerModal.querySelector("video.library-video-modal-player[controls]")).not.toBeNull();
+    fireEvent.click(within(playerModal).getByRole("button", { name: "Cerrar reproductor" }));
     const panel = await screen.findByRole("region", { name: "Publicar y programar" });
     expect(within(panel).getByRole("button", { name: "Aprobar pieza" })).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Programar publicación" })).toBeInTheDocument();
