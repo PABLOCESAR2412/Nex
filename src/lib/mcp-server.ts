@@ -9,7 +9,7 @@ import { LIBRARY_FILTERS, matchesLibraryFilter, type LibraryFilterItem } from ".
 import type { SocialPlatformKey, SocialProvider } from "./publish-state";
 import { planSchedule, type ScheduleCurrent } from "./content-schedule";
 
-const SERVER_INSTRUCTIONS = "Crea una pieza con create_content, con su título y descripción. Si el usuario trabaja con varias marcas, usa list_brands y pasa brand_id al crear o listar. Nunca publiques una pieza en una cuenta de otra marca. Adjunta el archivo con start_video_upload, envía las partes directamente por HTTP PUT desde el equipo que tiene el video y termina con complete_video_upload. Usa list_social_accounts para consultar la plataforma, cuenta y proveedor de destino (Nex o Buffer). Si el usuario aprueba la pieza, usa approve_video_content. Publicar o enviar un video a una plataforma externa requiere la confirmación explícita del usuario para esa cuenta.";
+const SERVER_INSTRUCTIONS = "Crea una pieza con create_content, con su título y descripción. Si el usuario trabaja con varias marcas/perfiles, usa list_brands y pasa brand_id al crear o listar. Nunca publiques ni programes una pieza en una cuenta de otro perfil (ni en una cuenta sin perfil si la pieza pertenece a uno): filtra siempre list_social_accounts por el brand_id de la pieza. Adjunta el archivo con start_video_upload, envía las partes directamente por HTTP PUT desde el equipo que tiene el video y termina con complete_video_upload. Si el usuario aprueba la pieza, usa approve_video_content. Publicar o enviar un video a una plataforma externa requiere la confirmación explícita del usuario para esa cuenta.";
 const VIDEO_PART_SIZE = 8 * 1024 * 1024;
 const MAX_VIDEO_SIZE = 1024 * 1024 * 1024;
 
@@ -155,6 +155,22 @@ async function runSocialAction(
   }
 }
 
+function strictMcpBrandError(contentBrandId: string | null | undefined, accountBrandId: string | null | undefined): string | null {
+  if (contentBrandId === undefined && accountBrandId === undefined) return null;
+  const cBrand = contentBrandId ?? null;
+  const aBrand = accountBrandId ?? null;
+  if (cBrand && !aBrand) {
+    return "La pieza pertenece a un perfil y la cuenta destino no tiene perfil asignado. Esa red social no está conectada al perfil del contenido; no se permite cruzar perfiles.";
+  }
+  if (!cBrand && aBrand) {
+    return "La pieza no tiene perfil asignado y la cuenta destino pertenece a un perfil específico. Asigna la pieza al perfil correspondiente o usa una cuenta del mismo perfil.";
+  }
+  if (cBrand && aBrand && cBrand !== aBrand) {
+    return "Esta pieza pertenece a un perfil y la cuenta destino pertenece a otro perfil. Esa red social no está conectada al perfil del contenido; no se permite cruzar perfiles.";
+  }
+  return null;
+}
+
 async function startSocialPublish(
   request: Request | undefined,
   userId: string,
@@ -164,12 +180,21 @@ async function startSocialPublish(
   provider?: SocialProvider,
 ) {
   try {
-    const account = await getDb().prepare(
-      "SELECT provider FROM social_accounts WHERE id = ? AND user_id = ? AND lower(platform) = ?",
-    ).bind(accountId, userId, platform).first<{ provider: SocialProvider }>();
+    const db = getDb();
+    const account = await db.prepare(
+      "SELECT provider, brand_id FROM social_accounts WHERE id = ? AND user_id = ? AND lower(platform) = ?",
+    ).bind(accountId, userId, platform).first<{ provider: SocialProvider; brand_id?: string | null }>();
     if (!account) return failure("No se encontró la cuenta de la plataforma seleccionada en Nex.");
     if (provider && provider !== account.provider) {
       return failure("La cuenta usa un proveedor diferente. Consulta list_social_accounts y elige la cuenta correcta.");
+    }
+    if (account.brand_id !== undefined) {
+      const content = await db.prepare(
+        "SELECT brand_id FROM content_items WHERE id = ? AND user_id = ?",
+      ).bind(contentId, userId).first<{ brand_id: string | null }>();
+      if (!content) return failure("No se encontró la pieza de contenido.");
+      const strictError = strictMcpBrandError(content.brand_id, account.brand_id);
+      if (strictError) return failure(strictError);
     }
     return runSocialAction(request, userId, platform, account.provider, { action: "start", contentId, accountId });
   } catch {
@@ -529,14 +554,16 @@ export function createNexMcpServer(context: NexMcpContext) {
     try {
       const db = getDb();
       const [current, account] = await Promise.all([
-        db.prepare("SELECT state, scheduled_at, publish_account_id, schedule_status, schedule_error, asset_key, asset_content_type FROM content_items WHERE id = ? AND user_id = ?")
-          .bind(id, userId).first<ScheduleCurrent & { asset_key: string | null; asset_content_type: string | null }>(),
-        db.prepare("SELECT id FROM social_accounts WHERE id = ? AND user_id = ? AND status = 'conectada' AND platform IN ('Instagram', 'TikTok') AND (provider = 'nex' OR buffer_organization_id = ?)")
-          .bind(account_id, userId, configuredBufferOrganization()).first<{ id: string }>(),
+        db.prepare("SELECT brand_id, state, scheduled_at, publish_account_id, schedule_status, schedule_error, asset_key, asset_content_type FROM content_items WHERE id = ? AND user_id = ?")
+          .bind(id, userId).first<ScheduleCurrent & { brand_id?: string | null; asset_key: string | null; asset_content_type: string | null }>(),
+        db.prepare("SELECT id, brand_id FROM social_accounts WHERE id = ? AND user_id = ? AND status = 'conectada' AND platform IN ('Instagram', 'TikTok') AND (provider = 'nex' OR buffer_organization_id = ?)")
+          .bind(account_id, userId, configuredBufferOrganization()).first<{ id: string; brand_id?: string | null }>(),
       ]);
       if (!current) return failure("No se encontró la pieza de contenido.");
       if (!account) return failure("No se encontró una cuenta conectada con ese id. Consulta list_social_accounts.");
       if (!current.asset_key || !["video/mp4", "video/quicktime"].includes(current.asset_content_type ?? "")) return failure("Primero adjunta un video MP4 o MOV a la pieza.");
+      const strictError = strictMcpBrandError(current.brand_id, account.brand_id);
+      if (strictError) return failure(strictError);
       const brandError = await brandTargetError(db, userId, id, account.id);
       if (brandError) return failure(brandError);
       const plan = planSchedule(current, { state: "programada", scheduledAt: new Date(scheduled_at).toISOString(), publishAccountId: account.id });

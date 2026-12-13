@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.13.6";
+export const APP_VERSION = "0.14.6";
 
 export type ReleaseChangeType = "Feature" | "Bug" | "Fix" | "UI";
 export type ReleaseComplexity = "Baja" | "Media" | "Alta";
@@ -26,6 +26,15 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.14.6",
+    date: "2026-12-13",
+    summary: "Transición uniforme de opacidad entre vistas y aislamiento estricto por perfil en MCP.",
+    changes: [
+      { type: "UI", complexity: "Baja", text: "Unificada la transición de cambio de vista (fade-out/fade-in en su sitio sin escala ni desplazamiento) en todas las pantallas de StudioShell." },
+      { type: "Fix", complexity: "Alta", text: "Aislamiento estricto por perfil (brand_id) en publicación y programación desde MCP." },
+    ],
+  },
   {
     version: "0.13.6",
     date: "2026-12-13",

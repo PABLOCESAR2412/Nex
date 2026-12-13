@@ -852,12 +852,11 @@ h1 { margin-bottom: 4px; color: var(--ivory); font: 400 clamp(28px, 2.6vw, 36px)
 
 .content-wrap { view-transition-name: studio-content; }
 .breadcrumb-current { view-transition-name: studio-breadcrumb; }
-::view-transition-old(root), ::view-transition-new(root) { animation: none; }
-::view-transition-old(studio-content) { animation: studio-fade-out 140ms ease-in both; }
-::view-transition-new(studio-content) { animation: studio-fade-in 220ms ease-out both; }
-::view-transition-old(studio-breadcrumb) { animation: studio-fade-out 120ms ease-in both; }
-::view-transition-new(studio-breadcrumb) { animation: studio-fade-in 180ms ease-out both; }
-@keyframes studio-fade-out { to { opacity: 0; } }
+::view-transition-old(root), ::view-transition-new(root),
+::view-transition-group(studio-content), ::view-transition-group(studio-breadcrumb) { animation: none; }
+::view-transition-old(studio-content), ::view-transition-old(studio-breadcrumb) { animation: studio-fade-out 140ms ease-in both; }
+::view-transition-new(studio-content), ::view-transition-new(studio-breadcrumb) { animation: studio-fade-in 180ms ease-out both; }
+@keyframes studio-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes studio-fade-in { from { opacity: 0; } to { opacity: 1; } }
 
 .session-skeleton-brand { display: flex; align-items: center; gap: 11px; margin-bottom: 38px; }
@@ -961,6 +960,7 @@ h1 { margin-bottom: 4px; color: var(--ivory); font: 400 clamp(28px, 2.6vw, 36px)
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .skeleton-pulse { animation: none; background-position: 50% 0; }
+  ::view-transition-group(studio-content), ::view-transition-group(studio-breadcrumb),
   ::view-transition-old(studio-content), ::view-transition-new(studio-content), ::view-transition-old(studio-breadcrumb), ::view-transition-new(studio-breadcrumb) { animation: none !important; }
 }
 

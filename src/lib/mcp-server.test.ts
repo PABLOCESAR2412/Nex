@@ -531,4 +531,60 @@ describe("Nex MCP server", () => {
     expect(hermesCreated).toMatchObject({ title: "Pieza Hermes", source_kind: "mcp", source_client: "Hermes Agent" });
     expect(db.bind).toHaveBeenCalledWith("test-upload-row-id", "user-test-id", null, "Pieza Hermes", null, null, "video", null, "mcp", "Hermes Agent");
   });
+
+  it("enforces strict profile isolation when content or account has mismatched or unassigned brand_id", async () => {
+    // 1. Content in brand-a, TikTok account in brand-b -> rejected before provider call
+    db.first
+      .mockResolvedValueOnce({ provider: "nex", brand_id: "brand-b" })
+      .mockResolvedValueOnce({ brand_id: "brand-a" });
+    const crossBrandPublish = await toolResponse("publish_social_video", {
+      platform: "tiktok",
+      content_id: "c-brand-a",
+      account_id: "tt-brand-b",
+      confirm_publish: true,
+    }, 33);
+    expect(await readMcpResponse(crossBrandPublish)).toMatchObject({
+      result: { isError: true, content: [{ type: "text", text: expect.stringContaining("no se permite cruzar perfiles") }] },
+    });
+    expect(providers.tiktok).not.toHaveBeenCalled();
+
+    // 2. Content in brand-a, account has no brand assigned (brand_id: null) -> rejected
+    db.first
+      .mockResolvedValueOnce({ provider: "nex", brand_id: null })
+      .mockResolvedValueOnce({ brand_id: "brand-a" });
+    const unassignedAccountPublish = await toolResponse("publish_social_video", {
+      platform: "instagram",
+      content_id: "c-brand-a",
+      account_id: "ig-unassigned",
+      confirm_publish: true,
+    }, 34);
+    expect(await readMcpResponse(unassignedAccountPublish)).toMatchObject({
+      result: { isError: true, content: [{ type: "text", text: expect.stringContaining("no tiene perfil asignado") }] },
+    });
+    expect(providers.instagram).not.toHaveBeenCalled();
+
+    // 3. Schedule rejected when content is in brand-a and account is in brand-b
+    db.first
+      .mockResolvedValueOnce({
+        brand_id: "brand-a",
+        state: "aprobada",
+        scheduled_at: null,
+        publish_account_id: null,
+        schedule_status: null,
+        schedule_error: null,
+        asset_key: "users/u/c-brand-a/v1",
+        asset_content_type: "video/mp4",
+      })
+      .mockResolvedValueOnce({ id: "tt-brand-b", brand_id: "brand-b" });
+    const crossBrandSchedule = await toolResponse("schedule_social_publish", {
+      id: "c-brand-a",
+      scheduled_at: new Date(Date.now() + 3600_000).toISOString(),
+      account_id: "tt-brand-b",
+      confirm_publish: true,
+    }, 35);
+    expect(await readMcpResponse(crossBrandSchedule)).toMatchObject({
+      result: { isError: true, content: [{ type: "text", text: expect.stringContaining("no se permite cruzar perfiles") }] },
+    });
+    expect(db.run).not.toHaveBeenCalled();
+  });
 });

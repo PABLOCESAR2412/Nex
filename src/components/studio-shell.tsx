@@ -534,7 +534,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
           </button>
         </div>
       </header>
-      <div className="content-wrap">{children}</div>
+      <div className="content-wrap" data-view={active}>{children}</div>
     </main>
     {showMcp && <McpConnectionDialog onClose={() => setShowMcp(false)} />}
     {showChangelog && <VersionChangelogDialog onClose={() => setShowChangelog(false)} />}
