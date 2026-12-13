@@ -50,7 +50,7 @@ describe("TikTok web connection", () => {
       client_key: "client-key",
       redirect_uri: "https://nex.example/api/social/tiktok/callback",
       response_type: "code",
-      scope: "user.info.basic,video.upload",
+      scope: "user.info.basic,video.upload,user.info.stats,video.list",
       state: "random-state",
       disable_auto_auth: "1",
     });

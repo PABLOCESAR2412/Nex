@@ -471,17 +471,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.11.6 below the user profile and opens collapsed changelog items with tags", async () => {
+  it("shows app version v0.12.6 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.11.6" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.12.6" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.11.6");
+    expect(versionButton).toHaveTextContent("v0.12.6");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.11.6").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Progreso paso a paso de entrega, reintento directo en errores y progreso de subida a R2.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.10.6")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.12.6").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Panel de analíticas e interacciones de Instagram y TikTok en Cuentas.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.11.6")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
 
     const detailsList = dialog.querySelectorAll("details.changelog-entry");
@@ -703,5 +703,81 @@ describe("Nex views smoke", () => {
     expect(within(tracker).getByText("Error")).toBeInTheDocument();
     expect(within(tracker).getAllByText("Token expirado en Meta").length).toBeGreaterThanOrEqual(1);
     expect(within(tracker).getByRole("button", { name: "Reintentar envío" })).toBeInTheDocument();
+  });
+
+  it("loads social insights and reconnect prompt from Ver analíticas on /cuentas", async () => {
+    vi.mocked(listSocialAccountsFn).mockResolvedValue({
+      configured: { Instagram: true, TikTok: true, Buffer: false },
+      accounts: [
+        {
+          id: "acc-ig-1", brand_id: null, platform: "Instagram", provider: "nex", handle: "@studio.nex",
+          status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null,
+        },
+        {
+          id: "acc-tt-1", brand_id: null, platform: "TikTok", provider: "nex", handle: "@studio.tt",
+          status: "conectada", connected_at: null, token_expires_at: null, last_checked_at: null, last_error: null,
+        },
+      ],
+    });
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/social/insights?accountId=acc-ig-1")) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            platform: "Instagram",
+            accountId: "acc-ig-1",
+            handle: "@studio.nex",
+            profile: { followers: 1240, following: 180, postsCount: 24, totalLikes: 420 },
+            totals: { likes: 420, comments: 38, views: 0 },
+            posts: [
+              {
+                id: "ig-post-1",
+                title: "Lanzamiento de colección otoño",
+                permalink: "https://instagram.com/p/abc123",
+                type: "IMAGE",
+                createdAt: "2026-12-10T10:00:00Z",
+                likes: 210,
+                comments: 19,
+                views: null,
+                shares: null,
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.includes("/api/social/insights?accountId=acc-tt-1")) {
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            needsReconnect: true,
+            error: "Faltan permisos de analíticas.",
+          }),
+          { status: 403, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    try {
+      renderRoute("/cuentas");
+      const igButton = await screen.findByRole("button", { name: "Ver analíticas de @studio.nex" });
+      const ttButton = await screen.findByRole("button", { name: "Ver analíticas de @studio.tt" });
+
+      fireEvent.click(igButton);
+      expect(await screen.findByText("Lanzamiento de colección otoño")).toBeInTheDocument();
+      expect(screen.getByText((1240).toLocaleString("es-EC"))).toBeInTheDocument();
+
+      fireEvent.click(ttButton);
+      expect(await screen.findByText("Permisos adicionales requeridos")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Autorizar analíticas para @studio.tt" })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -7,6 +7,40 @@ import { SkeletonRows } from "./loading-skeletons";
 import { Icon, StudioShell } from "./studio-shell";
 import { accountLabel, providerLabel, SocialIcon } from "./studio-ui";
 
+type SocialInsightsPost = {
+  id: string;
+  title: string | null;
+  type: string | null;
+  createdAt: string | null;
+  likes: number;
+  comments: number;
+  views: number | null;
+  shares: number | null;
+  permalink: string | null;
+};
+
+type SocialInsightsResponse =
+  | {
+      ok: true;
+      platform: "Instagram" | "TikTok";
+      accountId: string;
+      handle: string;
+      profile: { followers: number | null; following: number | null; postsCount: number | null; totalLikes: number | null };
+      totals: { likes: number; comments: number; views: number };
+      posts: SocialInsightsPost[];
+    }
+  | { ok: false; needsReconnect?: boolean; error?: string };
+
+function safeExternalUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function SocialAccountRow({
   account,
   label,
@@ -14,9 +48,13 @@ function SocialAccountRow({
   brands,
   busy,
   verifying,
+  loadingInsights = false,
+  insightsOpen = false,
+  insights,
   reconnectHref,
   onBrandChange,
   onVerify,
+  onToggleInsights,
   actions,
 }: {
   account: SocialAccountSummary;
@@ -25,9 +63,13 @@ function SocialAccountRow({
   brands: Array<{ id: string; name: string }>;
   busy: boolean;
   verifying: boolean;
+  loadingInsights?: boolean;
+  insightsOpen?: boolean;
+  insights?: SocialInsightsResponse;
   reconnectHref?: string;
   onBrandChange: (brandId: string | null) => void;
   onVerify: () => void;
+  onToggleInsights?: () => void;
   actions?: React.ReactNode;
 }) {
   const instagram = account.platform === "Instagram";
@@ -96,9 +138,92 @@ function SocialAccountRow({
               <span>{verifying ? "Verificando…" : "Verificar"}</span>
             </button>
           )}
+          {connected && onToggleInsights && (
+            <button
+              className="quiet-button"
+              type="button"
+              disabled={busy}
+              aria-expanded={insightsOpen}
+              aria-label={`Ver analíticas de ${label}`}
+              onClick={onToggleInsights}
+            >
+              <Icon><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></Icon>
+              <span>{loadingInsights ? "Cargando…" : insightsOpen ? "Ocultar analíticas" : "Ver analíticas"}</span>
+            </button>
+          )}
           {actions}
         </div>
       </div>
+      {insightsOpen && (
+        <section className="account-insights-panel" aria-label={`Analíticas de ${label}`}>
+          {loadingInsights ? (
+            <SkeletonRows count={2} label="Cargando analíticas" variant="compact" />
+          ) : !insights ? null : !insights.ok ? (
+            <div className="account-alert-banner" role="alert">
+              <div className="account-alert-copy">
+                <strong>{insights.needsReconnect ? "Permisos adicionales requeridos" : "No se pudieron cargar las analíticas"}</strong>
+                <p>
+                  {insights.needsReconnect
+                    ? "Pulsa Volver a conectar para autorizar los nuevos permisos de analíticas y comentarios."
+                    : insights.error || "Error al consultar la plataforma."}
+                </p>
+              </div>
+              {insights.needsReconnect && reconnectHref && (
+                <a href={reconnectHref} className="quiet-button account-alert-action" aria-label={`Autorizar analíticas para ${label}`}>
+                  <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+                  <span>Volver a conectar</span>
+                </a>
+              )}
+            </div>
+          ) : (
+            <div className="account-insights-content">
+              <div className="account-insights-metrics">
+                <div className="account-insight-metric">
+                  <span>Seguidores</span>
+                  <strong>{(insights.profile.followers ?? 0).toLocaleString("es-EC")}</strong>
+                </div>
+                <div className="account-insight-metric">
+                  <span>{insights.platform === "TikTok" ? "Videos" : "Publicaciones"}</span>
+                  <strong>{(insights.profile.postsCount ?? insights.posts.length).toLocaleString("es-EC")}</strong>
+                </div>
+                <div className="account-insight-metric">
+                  <span>Likes</span>
+                  <strong>{(insights.profile.totalLikes ?? insights.totals.likes).toLocaleString("es-EC")}</strong>
+                </div>
+                <div className="account-insight-metric">
+                  <span>{insights.platform === "TikTok" ? "Vistas" : "Comentarios"}</span>
+                  <strong>
+                    {(insights.platform === "TikTok" ? insights.totals.views : insights.totals.comments).toLocaleString("es-EC")}
+                  </strong>
+                </div>
+              </div>
+              {insights.posts.length > 0 && (
+                <ul className="account-insights-posts">
+                  {insights.posts.map((post) => {
+                    const postUrl = safeExternalUrl(post.permalink);
+                    return (
+                      <li key={post.id} className="account-insight-post">
+                        <div className="account-insight-post-copy">
+                          <strong>{post.title?.trim() || "Publicación sin título"}</strong>
+                          <small>
+                            {post.likes.toLocaleString("es-EC")} likes · {post.comments.toLocaleString("es-EC")} comentarios
+                            {post.views !== null ? ` · ${post.views.toLocaleString("es-EC")} vistas` : ""}
+                          </small>
+                        </div>
+                        {postUrl && (
+                          <a href={postUrl} target="_blank" rel="noreferrer" className="quiet-button">
+                            Abrir
+                          </a>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+        </section>
+      )}
     </li>
   );
 }
@@ -112,6 +237,9 @@ function AccountsContent() {
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [verifyingAll, setVerifyingAll] = useState(false);
   const [assigningBrandId, setAssigningBrandId] = useState<string | null>(null);
+  const [openInsightsId, setOpenInsightsId] = useState<string | null>(null);
+  const [loadingInsightsId, setLoadingInsightsId] = useState<string | null>(null);
+  const [insightsByAccount, setInsightsByAccount] = useState<Record<string, SocialInsightsResponse | undefined>>({});
 
   const brandNameById = useMemo(
     () => new Map(brands.map((brand) => [brand.id, brand.name])),
@@ -314,6 +442,30 @@ function AccountsContent() {
     }
   }
 
+  async function toggleInsights(account: SocialAccountSummary) {
+    if (openInsightsId === account.id) {
+      setOpenInsightsId(null);
+      return;
+    }
+    setOpenInsightsId(account.id);
+    setLoadingInsightsId(account.id);
+    try {
+      const response = await fetch(`/api/social/insights?accountId=${encodeURIComponent(account.id)}`, { cache: "no-store" });
+      const data = await response.json().catch(() => null) as SocialInsightsResponse | null;
+      setInsightsByAccount((prev) => ({
+        ...prev,
+        [account.id]: data ?? { ok: false, error: "No se pudieron cargar las analíticas." },
+      }));
+    } catch {
+      setInsightsByAccount((prev) => ({
+        ...prev,
+        [account.id]: { ok: false, error: "No se pudieron cargar las analíticas." },
+      }));
+    } finally {
+      setLoadingInsightsId((current) => (current === account.id ? null : current));
+    }
+  }
+
   return <>
     <section className="page-intro" aria-labelledby="page-title">
       <div>
@@ -420,9 +572,13 @@ function AccountsContent() {
               brands={brands}
               busy={busy}
               verifying={verifyingId === account.id}
+              loadingInsights={loadingInsightsId === account.id}
+              insightsOpen={openInsightsId === account.id}
+              insights={insightsByAccount[account.id]}
               reconnectHref={connections.configured[platform] ? reconnectUrl : undefined}
               onBrandChange={(brandId) => void assignBrand(account, label, brandId)}
               onVerify={() => void verifyAccount(account, label)}
+              onToggleInsights={connected ? () => void toggleInsights(account) : undefined}
               actions={(connected || showReconnectInRow) && <>
                 {showReconnectInRow && (
                   <a href={reconnectUrl} className="quiet-button" aria-label={`Volver a conectar ${label} en ${platform}`}>

@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.11.6";
+export const APP_VERSION = "0.12.6";
 
 export type ReleaseChangeType = "Feature" | "Bug" | "Fix" | "UI";
 export type ReleaseComplexity = "Baja" | "Media" | "Alta";
@@ -26,6 +26,15 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.12.6",
+    date: "2026-12-13",
+    summary: "Panel de analíticas e interacciones de Instagram y TikTok en Cuentas.",
+    changes: [
+      { type: "Feature", complexity: "Alta", text: "Integrado GET /api/social/insights con métricas y publicaciones recientes de Instagram y TikTok." },
+      { type: "UI", complexity: "Media", text: "Botón Ver analíticas, panel de métricas/posts y aviso de reconexión en /cuentas." },
+    ],
+  },
   {
     version: "0.11.6",
     date: "2026-12-12",

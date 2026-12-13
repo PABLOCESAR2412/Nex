@@ -3,7 +3,8 @@ import { getRuntimeEnv } from "./db";
 
 const apiOrigin = "https://open.tiktokapis.com";
 const requestTimeoutMs = 8_000;
-const scopes = ["user.info.basic", "video.upload"];
+const requiredScopes = ["user.info.basic", "video.upload"];
+const scopes = ["user.info.basic", "video.upload", "user.info.stats", "video.list"];
 const encoder = new TextEncoder();
 const tokenSalt = encoder.encode("nex-tiktok-token-v1");
 
@@ -123,7 +124,7 @@ async function requestToken(data: Record<string, string>) {
     throw new TikTokApiError(typeof payload?.error === "string" ? payload.error : "invalid_response", response.status);
   }
   const granted = parsed.data.scope.split(",").map((scope) => scope.trim());
-  if (!scopes.every((scope) => granted.includes(scope))) throw new TikTokApiError("scope_not_authorized", 403);
+  if (!requiredScopes.every((scope) => granted.includes(scope))) throw new TikTokApiError("scope_not_authorized", 403);
   return parsed.data;
 }
 

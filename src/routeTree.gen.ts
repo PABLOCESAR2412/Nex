@@ -28,6 +28,7 @@ import { Route as OauthAuthorizeRouteImport } from './routes/oauth.authorize'
 import { Route as OauthRegisterRouteImport } from './routes/oauth.register'
 import { Route as OauthRevokeRouteImport } from './routes/oauth.revoke'
 import { Route as OauthTokenRouteImport } from './routes/oauth.token'
+import { Route as ApiSocialInsightsRouteImport } from './routes/api.social.insights'
 import { Route as DotwellKnownOauthProtectedResourceApiMcpRouteImport } from './routes/[.]well-known.oauth-protected-resource.api.mcp'
 import { Route as ApiContentIdAssetRouteImport } from './routes/api/content.$id.asset'
 import { Route as ApiContentIdUploadRouteImport } from './routes/api/content.$id.upload'
@@ -140,6 +141,11 @@ const OauthRevokeRoute = OauthRevokeRouteImport.update({
 const OauthTokenRoute = OauthTokenRouteImport.update({
   id: '/oauth/token',
   path: '/oauth/token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiSocialInsightsRoute = ApiSocialInsightsRouteImport.update({
+  id: '/api/social/insights',
+  path: '/api/social/insights',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotwellKnownOauthProtectedResourceApiMcpRoute =
@@ -258,6 +264,7 @@ export interface FileRoutesByFullPath {
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
   '/oauth/token': typeof OauthTokenRoute
+  '/api/social/insights': typeof ApiSocialInsightsRoute
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/api/content/$id/asset': typeof ApiContentIdAssetRoute
   '/api/content/$id/upload': typeof ApiContentIdUploadRoute
@@ -296,6 +303,7 @@ export interface FileRoutesByTo {
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
   '/oauth/token': typeof OauthTokenRoute
+  '/api/social/insights': typeof ApiSocialInsightsRoute
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/api/content/$id/asset': typeof ApiContentIdAssetRoute
   '/api/content/$id/upload': typeof ApiContentIdUploadRoute
@@ -335,6 +343,7 @@ export interface FileRoutesById {
   '/oauth/register': typeof OauthRegisterRoute
   '/oauth/revoke': typeof OauthRevokeRoute
   '/oauth/token': typeof OauthTokenRoute
+  '/api/social/insights': typeof ApiSocialInsightsRoute
   '/.well-known/oauth-protected-resource/api/mcp': typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   '/api/content/$id/asset': typeof ApiContentIdAssetRoute
   '/api/content/$id/upload': typeof ApiContentIdUploadRoute
@@ -375,6 +384,7 @@ export interface FileRouteTypes {
     | '/oauth/register'
     | '/oauth/revoke'
     | '/oauth/token'
+    | '/api/social/insights'
     | '/.well-known/oauth-protected-resource/api/mcp'
     | '/api/content/$id/asset'
     | '/api/content/$id/upload'
@@ -413,6 +423,7 @@ export interface FileRouteTypes {
     | '/oauth/register'
     | '/oauth/revoke'
     | '/oauth/token'
+    | '/api/social/insights'
     | '/.well-known/oauth-protected-resource/api/mcp'
     | '/api/content/$id/asset'
     | '/api/content/$id/upload'
@@ -451,6 +462,7 @@ export interface FileRouteTypes {
     | '/oauth/register'
     | '/oauth/revoke'
     | '/oauth/token'
+    | '/api/social/insights'
     | '/.well-known/oauth-protected-resource/api/mcp'
     | '/api/content/$id/asset'
     | '/api/content/$id/upload'
@@ -490,6 +502,7 @@ export interface RootRouteChildren {
   OauthRegisterRoute: typeof OauthRegisterRoute
   OauthRevokeRoute: typeof OauthRevokeRoute
   OauthTokenRoute: typeof OauthTokenRoute
+  ApiSocialInsightsRoute: typeof ApiSocialInsightsRoute
   DotwellKnownOauthProtectedResourceApiMcpRoute: typeof DotwellKnownOauthProtectedResourceApiMcpRoute
   ApiContentIdAssetRoute: typeof ApiContentIdAssetRoute
   ApiContentIdUploadRoute: typeof ApiContentIdUploadRoute
@@ -644,6 +657,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OauthTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/social/insights': {
+      id: '/api/social/insights'
+      path: '/api/social/insights'
+      fullPath: '/api/social/insights'
+      preLoaderRoute: typeof ApiSocialInsightsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/.well-known/oauth-protected-resource/api/mcp': {
       id: '/.well-known/oauth-protected-resource/api/mcp'
       path: '/.well-known/oauth-protected-resource/api/mcp'
@@ -787,6 +807,7 @@ const rootRouteChildren: RootRouteChildren = {
   OauthRegisterRoute: OauthRegisterRoute,
   OauthRevokeRoute: OauthRevokeRoute,
   OauthTokenRoute: OauthTokenRoute,
+  ApiSocialInsightsRoute: ApiSocialInsightsRoute,
   DotwellKnownOauthProtectedResourceApiMcpRoute:
     DotwellKnownOauthProtectedResourceApiMcpRoute,
   ApiContentIdAssetRoute: ApiContentIdAssetRoute,

@@ -41,7 +41,10 @@ export const Route = createFileRoute("/api/social/instagram/connect")({
           if (requestUrl.searchParams.get("force_reauth") === "1") {
             authorization.searchParams.set("force_reauth", "true");
           }
-          authorization.searchParams.set("scope", "instagram_business_basic,instagram_business_content_publish");
+          authorization.searchParams.set(
+            "scope",
+            "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_insights,instagram_business_manage_comments,instagram_business_manage_messages",
+          );
           authorization.searchParams.set("state", state);
           return Response.redirect(authorization.toString(), 302);
         } catch (error) {
