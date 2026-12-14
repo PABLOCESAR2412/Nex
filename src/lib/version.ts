@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.17.8";
+export const APP_VERSION = "0.17.9";
 
 export type ReleaseChangeType = "Feature" | "Bug" | "Fix" | "UI";
 export type ReleaseComplexity = "Baja" | "Media" | "Alta";
@@ -26,6 +26,14 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.17.9",
+    date: "2026-12-13",
+    summary: "Contenedor #nex-portal-root dedicado para modales de video sin colisión de DOM.",
+    changes: [
+      { type: "Fix", complexity: "Baja", text: "Montaje de VideoPlayerModal en #nex-portal-root dentro de .app-shell para evitar conflictos de portal con document.body." },
+    ],
+  },
   {
     version: "0.17.8",
     date: "2026-12-13",

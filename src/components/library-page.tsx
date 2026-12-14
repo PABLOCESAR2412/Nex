@@ -710,7 +710,10 @@ function VideoPlayerModal({
     </div>
   );
 
-  return typeof document !== "undefined" ? createPortal(modal, document.body) : modal;
+  const portalTarget = typeof document !== "undefined"
+    ? (document.getElementById("nex-portal-root") ?? document.body)
+    : null;
+  return portalTarget ? createPortal(modal, portalTarget) : modal;
 }
 
 function formatMcpOrigin(item: Pick<ContentItem, "source_kind" | "source_client">): string | null {

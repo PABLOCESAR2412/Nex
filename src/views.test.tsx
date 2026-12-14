@@ -471,17 +471,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.17.8 below the user profile and opens collapsed changelog items with tags", async () => {
+  it("shows app version v0.17.9 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.17.8" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.17.9" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.17.8");
+    expect(versionButton).toHaveTextContent("v0.17.9");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.17.8").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Reproductor modal en portal sobre toda la app, Range/HEAD en R2 y ficha limpia sin video embebido.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.17.7")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.17.9").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Contenedor #nex-portal-root dedicado para modales de video sin colisión de DOM.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.17.8")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
 
     const detailsList = dialog.querySelectorAll("details.changelog-entry");

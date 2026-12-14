@@ -538,6 +538,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
     </main>
     {showMcp && <McpConnectionDialog onClose={() => setShowMcp(false)} />}
     {showChangelog && <VersionChangelogDialog onClose={() => setShowChangelog(false)} />}
+    <div id="nex-portal-root" />
   </div></BrandProvider>;
 }
 
