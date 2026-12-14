@@ -3849,7 +3849,8 @@ h1,
 .library-next-steps-actions .quiet-button,
 .library-next-steps-actions .primary-button,
 .library-read-media-actions .quiet-button,
-.library-read-media-actions .primary-button {
+.library-read-media-actions .primary-button,
+.library-video-modal-actions .quiet-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3858,25 +3859,11 @@ h1,
 }
 
 .library-next-steps-actions .icon,
-.library-read-media-actions .icon {
+.library-read-media-actions .icon,
+.library-video-modal-actions .icon {
   width: 15px;
   height: 15px;
   flex: 0 0 auto;
-}
-
-.library-read-media {
-  display: grid;
-  gap: 10px;
-}
-
-.library-read-video {
-  width: 100%;
-  max-height: 280px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: #04110b;
-  object-fit: contain;
-  display: block;
 }
 
 .library-read-media-actions {
@@ -3890,7 +3877,7 @@ h1,
   position: fixed;
   inset: 0;
   z-index: 220;
-  background: rgb(4 11 8 / 86%);
+  background: rgb(4 11 8 / 88%);
   backdrop-filter: blur(8px);
   display: grid;
   place-items: center;
@@ -3901,7 +3888,7 @@ h1,
   width: min(920px, 100%);
   max-height: calc(100vh - 48px);
   background: #08150f;
-  border: 1px solid var(--line-strong);
+  border: 1px solid rgb(169 192 148 / 28%);
   border-radius: 14px;
   padding: 18px;
   display: grid;
@@ -3920,7 +3907,7 @@ h1,
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: var(--ivory);
+  color: #d6e6dc;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3934,11 +3921,23 @@ h1,
   flex-shrink: 0;
 }
 
+.library-video-modal-actions .quiet-button {
+  background: rgb(255 255 255 / 7%);
+  border-color: rgb(214 230 220 / 26%);
+  color: #d6e6dc;
+}
+
+.library-video-modal-actions .icon-button {
+  color: #d6e6dc;
+  border-color: rgb(214 230 220 / 26%);
+  background: rgb(255 255 255 / 7%);
+}
+
 .library-video-modal-player {
   width: 100%;
-  max-height: calc(100vh - 150px);
-  border-radius: 10px;
-  background: #04110b;
+  max-height: 75vh;
+  border-radius: 8px;
+  background: #000;
   display: block;
 }
 

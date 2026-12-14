@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useBrands } from "./brand-context";
 import { Icon, PageIntro, StudioShell, useDialogFocusTrap } from "./studio-shell";
@@ -435,22 +436,19 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
         </div>
 
         {hasVideo && (
-          <div className="library-read-media">
-            <video src={assetUrl} controls preload="metadata" playsInline className="library-read-video" />
-            <div className="library-read-media-actions">
-              <button type="button" className="quiet-button" onClick={() => setVideoModalOpen(true)}>
-                <Icon><polygon points="6 4 20 12 6 20 6 4" /></Icon>
-                <span>Reproducir en grande</span>
-              </button>
-              <a
-                href={assetUrl}
-                download={item.asset_name || `${item.title}.mp4`}
-                className="quiet-button"
-              >
-                <Icon><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></Icon>
-                <span>Descargar video</span>
-              </a>
-            </div>
+          <div className="library-read-media-actions">
+            <button type="button" className="quiet-button" onClick={() => setVideoModalOpen(true)}>
+              <Icon><polygon points="6 4 20 12 6 20 6 4" /></Icon>
+              <span>Reproducir en grande</span>
+            </button>
+            <a
+              href={assetUrl}
+              download={item.asset_name || `${item.title}.mp4`}
+              className="quiet-button"
+            >
+              <Icon><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></Icon>
+              <span>Descargar video</span>
+            </a>
           </div>
         )}
 
@@ -665,9 +663,10 @@ function VideoPlayerModal({
   onClose: () => void;
 }) {
   const modalRef = useRef<HTMLDivElement>(null);
+  const [videoError, setVideoError] = useState(false);
   useDialogFocusTrap(modalRef, onClose);
 
-  return (
+  const modal = (
     <div
       className="library-video-modal-backdrop"
       onClick={(e) => {
@@ -693,10 +692,25 @@ function VideoPlayerModal({
             </button>
           </div>
         </div>
-        <video src={assetUrl} controls autoPlay playsInline className="library-video-modal-player" />
+        {videoError ? (
+          <p className="content-feedback" role="alert">
+            No se pudo reproducir el video en este navegador. Usa «Descargar video» para abrirlo localmente.
+          </p>
+        ) : (
+          <video
+            src={assetUrl}
+            controls
+            autoPlay
+            playsInline
+            className="library-video-modal-player"
+            onError={() => setVideoError(true)}
+          />
+        )}
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(modal, document.body) : modal;
 }
 
 function formatMcpOrigin(item: Pick<ContentItem, "source_kind" | "source_client">): string | null {

@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.17.7";
+export const APP_VERSION = "0.17.8";
 
 export type ReleaseChangeType = "Feature" | "Bug" | "Fix" | "UI";
 export type ReleaseComplexity = "Baja" | "Media" | "Alta";
@@ -26,6 +26,16 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.17.8",
+    date: "2026-12-13",
+    summary: "Reproductor modal en portal sobre toda la app, Range/HEAD en R2 y ficha limpia sin video embebido.",
+    changes: [
+      { type: "UI", complexity: "Baja", text: "Eliminado el video embebido en Ficha de recurso manteniendo los botones Reproducir en grande y Descargar video." },
+      { type: "Fix", complexity: "Baja", text: "Renderizado de VideoPlayerModal vía createPortal(document.body) cubriendo la topbar y con contraste claro #d6e6dc en modo claro." },
+      { type: "Fix", complexity: "Media", text: "Soporte Range/HEAD y cache-control fluido en /api/content/:id/asset para reproducción MP4 en Chrome." },
+    ],
+  },
   {
     version: "0.17.7",
     date: "2026-12-13",
