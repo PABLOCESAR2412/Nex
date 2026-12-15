@@ -330,6 +330,25 @@ function BrandBreadcrumbSelect() {
   );
 }
 
+export function applyStudioTheme(mode: Theme, palette: string) {
+  const root = document.documentElement;
+  root.dataset.themeSwitching = "1";
+  root.dataset.theme = mode;
+  root.dataset.palette = palette;
+  window.localStorage.setItem("nex-theme", mode);
+  window.localStorage.setItem("nex-palette", palette);
+  // Flush styles in the same frame so buttons and surfaces switch simultaneously with zero transition lag.
+  void root.offsetHeight;
+  window.dispatchEvent(new CustomEvent("nex-theme-change"));
+  if (typeof window.requestAnimationFrame === "function") {
+    window.requestAnimationFrame(() => {
+      delete root.dataset.themeSwitching;
+    });
+  } else {
+    delete root.dataset.themeSwitching;
+  }
+}
+
 export function StudioShell({ active, children }: { active: ViewKey; children: ReactNode }) {
   const { user, checked } = useStudioSession();
   const [theme, setTheme] = useState<Theme>("dark");
@@ -421,11 +440,7 @@ export function StudioShell({ active, children }: { active: ViewKey; children: R
     const nextTheme = theme === "dark" ? "light" : "dark";
     const nextPalette = nextTheme === "light" ? "botanical-light" : "stitch-dark";
     setTheme(nextTheme);
-    document.documentElement.dataset.theme = nextTheme;
-    document.documentElement.dataset.palette = nextPalette;
-    window.localStorage.setItem("nex-theme", nextTheme);
-    window.localStorage.setItem("nex-palette", nextPalette);
-    window.dispatchEvent(new CustomEvent("nex-theme-change"));
+    applyStudioTheme(nextTheme, nextPalette);
   }
 
   function searchContent(event: FormEvent<HTMLFormElement>) {

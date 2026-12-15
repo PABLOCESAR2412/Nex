@@ -12,7 +12,7 @@ import { listSocialAccountsFn } from "../lib/social";
 import { listRegisteredUsersFn, type RegisteredUsersResult } from "../lib/user-admin-client";
 import { useBrands } from "./brand-context";
 import { SkeletonRows } from "./loading-skeletons";
-import { Icon, PageIntro, StudioShell } from "./studio-shell";
+import { applyStudioTheme, Icon, PageIntro, StudioShell } from "./studio-shell";
 import { PageSection, SocialIcon } from "./studio-ui";
 
 type ThemeMode = "dark" | "light";
@@ -447,11 +447,7 @@ function AppearanceSection() {
 
   function applyPreset(preset: typeof THEME_PRESETS[number]) {
     setPalette(preset.key);
-    document.documentElement.dataset.theme = preset.mode;
-    document.documentElement.dataset.palette = preset.key;
-    window.localStorage.setItem("nex-theme", preset.mode);
-    window.localStorage.setItem("nex-palette", preset.key);
-    window.dispatchEvent(new CustomEvent("nex-theme-change"));
+    applyStudioTheme(preset.mode, preset.key);
   }
 
   return (

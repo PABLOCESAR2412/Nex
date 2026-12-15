@@ -415,6 +415,12 @@ h1 { margin-bottom: 4px; color: var(--ivory); font: 400 clamp(28px, 2.6vw, 36px)
   *, *::before, *::after { animation: none !important; transition-duration: 0.05s !important; }
 }
 
+:root[data-theme-switching="1"] *,
+:root[data-theme-switching="1"] *::before,
+:root[data-theme-switching="1"] *::after {
+  transition: none !important;
+}
+
 /* Shared secondary views */
 .search-box { min-width: 160px; }
 .search-box:focus-within { border-color: var(--sage-400); box-shadow: 0 0 0 3px rgb(169 192 148 / 12%); }

@@ -503,17 +503,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.18.9 below the user profile and opens collapsed changelog items with tags", async () => {
+  it("shows app version v0.18.10 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.18.9" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.18.10" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.18.9");
+    expect(versionButton).toHaveTextContent("v0.18.10");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.18.9").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Modal Nueva pieza con asistente Gemini, Cuentas en una línea con avatar, y limpieza visual de Calendario, Usuarios y Perfil.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.17.9")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.18.10").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Cambio de tema instantáneo sin desfase visual en botones y tarjetas.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.18.9")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
 
     const detailsList = dialog.querySelectorAll("details.changelog-entry");

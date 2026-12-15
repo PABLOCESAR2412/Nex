@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.18.9";
+export const APP_VERSION = "0.18.10";
 
 export type ReleaseChangeType = "Feature" | "Bug" | "Fix" | "UI";
 export type ReleaseComplexity = "Baja" | "Media" | "Alta";
@@ -26,6 +26,14 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.18.10",
+    date: "2026-12-14",
+    summary: "Cambio de tema instantáneo sin desfase visual en botones y tarjetas.",
+    changes: [
+      { type: "Fix", complexity: "Baja", text: "Sincronización instantánea de transiciones al alternar tema oscuro/claro o paletas para evitar retraso en botones como Perfil de usuario." },
+    ],
+  },
   {
     version: "0.18.9",
     date: "2026-12-14",
