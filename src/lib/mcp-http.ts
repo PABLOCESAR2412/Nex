@@ -18,6 +18,7 @@ const TOOL_SCOPES: Record<string, string[]> = {
   list_social_accounts: ["nex:read"],
   create_content: ["nex:write"],
   update_content: ["nex:write"],
+  enrich_content_with_ai: ["nex:write"],
   move_content_to_brand: ["nex:write"],
   create_video_upload_url: ["nex:write"],
   start_video_upload: ["nex:write"],

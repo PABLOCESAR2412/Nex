@@ -23,11 +23,13 @@ import {
   matchesLibraryFilter,
 } from "../lib/library-filters";
 import { listSocialAccountsFn, type SocialAccountSummary } from "../lib/social";
+import { generateContentWithAiFn } from "../lib/ai";
+import type { GenerateContentAiInput } from "../lib/ai-models";
 
 type SortMode = "updated" | "scheduled" | "created";
 
 const EMPTY_FILTER_MESSAGES: Record<LibraryFilter, string> = {
-  todas: "Todavía no hay piezas. Crea una arriba para guardar su guion, archivo y fecha.",
+  todas: "Todavía no hay piezas. Pulsa «Añadir pieza» para guardar su guion, archivo y fecha.",
   sin_fecha: "No hay piezas sin fecha.",
   por_revisar: "No hay piezas por revisar.",
   listas: "No hay piezas listas para publicar.",
@@ -66,6 +68,107 @@ function parseFilterParam(raw: string | null): LibraryFilter {
     return raw as LibraryFilter;
   }
   return "todas";
+}
+
+async function uploadAssetFile(contentId: string, file: File, onProgress: (pct: number) => void) {
+  let uploadId = "";
+  const endpoint = `/api/content/${encodeURIComponent(contentId)}/upload`;
+  try {
+    const start = await fetch(`${endpoint}?action=start`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ filename: file.name, contentType: file.type, size: file.size }),
+    });
+    const startData = await start.json() as { uploadId?: string; partSize?: number; error?: string };
+    if (!start.ok || !startData.uploadId || !startData.partSize) {
+      throw new Error(startData.error ?? "No se pudo iniciar la carga.");
+    }
+    uploadId = startData.uploadId;
+    const partSize = startData.partSize;
+    const parts: Array<{ partNumber: number; etag: string }> = [];
+    const partCount = Math.ceil(file.size / partSize);
+    for (let partNumber = 1; partNumber <= partCount; partNumber++) {
+      const chunk = file.slice((partNumber - 1) * partSize, Math.min(partNumber * partSize, file.size));
+      const response = await fetch(`${endpoint}?action=part&uploadId=${encodeURIComponent(uploadId)}&partNumber=${partNumber}`, { method: "PUT", body: chunk });
+      const data = await response.json() as { partNumber?: number; etag?: string; error?: string };
+      if (!response.ok || typeof data.partNumber !== "number" || typeof data.etag !== "string") {
+        throw new Error(data.error ?? `No se pudo subir la parte ${partNumber}.`);
+      }
+      parts.push({ partNumber: data.partNumber, etag: data.etag });
+      onProgress(Math.round((partNumber / partCount) * 100));
+    }
+    const complete = await fetch(`${endpoint}?action=complete`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ uploadId, parts }),
+    });
+    const completeData = await complete.json() as { error?: string };
+    if (!complete.ok) throw new Error(completeData.error ?? "No se pudo guardar el archivo.");
+    uploadId = "";
+  } catch (error) {
+    if (uploadId) {
+      await fetch(`${endpoint}?action=abort&uploadId=${encodeURIComponent(uploadId)}`, { method: "POST" }).catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
+const MAX_INLINE_AI_BYTES = 6 * 1024 * 1024;
+const INLINE_AI_MIME_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime", "image/jpeg", "image/png", "image/webp"]);
+
+async function readLocalMediaContext(file: File | null): Promise<{
+  mediaMeta?: GenerateContentAiInput["mediaMeta"];
+  inlineMedia?: GenerateContentAiInput["inlineMedia"];
+}> {
+  if (!file) return {};
+  const mediaMeta: NonNullable<GenerateContentAiInput["mediaMeta"]> = {
+    fileName: file.name,
+    mimeType: file.type || undefined,
+    sizeBytes: file.size,
+  };
+  if (file.type.startsWith("video/") && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+    await new Promise<void>((resolve) => {
+      const video = document.createElement("video");
+      const objectUrl = URL.createObjectURL(file);
+      const timer = window.setTimeout(() => {
+        URL.revokeObjectURL(objectUrl);
+        resolve();
+      }, 2000);
+      video.preload = "metadata";
+      video.onloadedmetadata = () => {
+        window.clearTimeout(timer);
+        if (Number.isFinite(video.duration) && video.duration > 0) mediaMeta.durationSec = Math.round(video.duration);
+        if (video.videoWidth > 0 && video.videoHeight > 0) {
+          mediaMeta.width = video.videoWidth;
+          mediaMeta.height = video.videoHeight;
+        }
+        URL.revokeObjectURL(objectUrl);
+        resolve();
+      };
+      video.onerror = () => {
+        window.clearTimeout(timer);
+        URL.revokeObjectURL(objectUrl);
+        resolve();
+      };
+      video.src = objectUrl;
+    });
+  }
+  let inlineMedia: GenerateContentAiInput["inlineMedia"] | undefined;
+  if (file.size <= MAX_INLINE_AI_BYTES && INLINE_AI_MIME_TYPES.has(file.type)) {
+    const buffer = await file.arrayBuffer().catch(() => null);
+    if (buffer) {
+      const bytes = new Uint8Array(buffer);
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      inlineMedia = {
+        mimeType: file.type as NonNullable<GenerateContentAiInput["inlineMedia"]>["mimeType"],
+        base64: btoa(binary),
+      };
+    }
+  }
+  return { mediaMeta, inlineMedia };
 }
 
 function sortItems(items: ContentItem[], sortBy: SortMode) {
@@ -111,6 +214,7 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
   const [tiktokCaption, setTikTokCaption] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [videoModalOpen, setVideoModalOpen] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -248,43 +352,48 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
     setMessage(null);
     setUploading(true);
     setProgress(0);
-    let uploadId = "";
     try {
-      const endpoint = `/api/content/${encodeURIComponent(item.id)}/upload`;
-      const start = await fetch(`${endpoint}?action=start`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ filename: file.name, contentType: file.type, size: file.size }),
-      });
-      const startData = await start.json() as { uploadId?: string; partSize?: number; error?: string };
-      if (!start.ok || !startData.uploadId || !startData.partSize) throw new Error(startData.error ?? "No se pudo iniciar la carga.");
-      uploadId = startData.uploadId;
-      const partSize = startData.partSize;
-      const parts: Array<{ partNumber: number; etag: string }> = [];
-      const partCount = Math.ceil(file.size / partSize);
-      for (let partNumber = 1; partNumber <= partCount; partNumber++) {
-        const chunk = file.slice((partNumber - 1) * partSize, Math.min(partNumber * partSize, file.size));
-        const response = await fetch(`${endpoint}?action=part&uploadId=${encodeURIComponent(uploadId)}&partNumber=${partNumber}`, { method: "PUT", body: chunk });
-        const data = await response.json() as { partNumber?: number; etag?: string; error?: string };
-        if (!response.ok || typeof data.partNumber !== "number" || typeof data.etag !== "string") throw new Error(data.error ?? `No se pudo subir la parte ${partNumber}.`);
-        parts.push({ partNumber: data.partNumber, etag: data.etag });
-        setProgress(Math.round((partNumber / partCount) * 100));
-      }
-      const complete = await fetch(`${endpoint}?action=complete`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ uploadId, parts }),
-      });
-      const completeData = await complete.json() as { error?: string };
-      if (!complete.ok) throw new Error(completeData.error ?? "No se pudo guardar el archivo.");
-      uploadId = "";
+      await uploadAssetFile(item.id, file, (pct) => setProgress(pct));
       await onChanged();
       setMessage("Archivo guardado en la pieza.");
     } catch (e) {
-      if (uploadId) await fetch(`/api/content/${encodeURIComponent(item.id)}/upload?action=abort&uploadId=${encodeURIComponent(uploadId)}`, { method: "POST" }).catch(() => undefined);
       setMessage(e instanceof Error ? e.message : "No se pudo subir el archivo.");
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function runAiAssist(mode: "full" | "script" | "polish") {
+    setAiBusy(true);
+    setMessage(null);
+    try {
+      const currentBrand = brands.find((brand) => brand.id === (brandId || item.brand_id));
+      const generated = await generateContentWithAiFn({
+        data: {
+          mode,
+          title: title || item.title,
+          description: description || undefined,
+          script: script || undefined,
+          channels: channels || undefined,
+          brandName: currentBrand?.name,
+          brandDescription: currentBrand?.description ?? undefined,
+          mediaMeta: item.asset_name ? {
+            fileName: item.asset_name,
+            mimeType: item.asset_content_type ?? undefined,
+            sizeBytes: item.asset_size ?? undefined,
+          } : undefined,
+        },
+      });
+      setTitle(generated.title);
+      setDescription(generated.description);
+      if (generated.script) setScript(generated.script);
+      if (generated.channels) setChannels(generated.channels);
+      setEditing(true);
+      setMessage(`Sugerencia generada con ${generated.model}. Revisa y guarda los cambios.`);
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "No se pudo generar contenido con Gemini.");
+    } finally {
+      setAiBusy(false);
     }
   }
 
@@ -609,8 +718,15 @@ function ContentEditor({ item, accounts, onChanged, onDeleted }: {
         <label className="content-description">Descripción<textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={4000} rows={3} /></label>
         <label className="content-description">Guion<textarea value={script} onChange={(e) => setScript(e.target.value)} maxLength={20000} rows={7} placeholder="Guarda aquí el guion o las notas de producción." /></label>
         <div className="content-row-actions">
-          <button className="primary-button" type="submit" disabled={saving || uploading}>{saving ? "Guardando…" : "Guardar cambios"}</button>
-          <button className="quiet-button" type="button" disabled={saving || uploading} onClick={cancelEdit}>Cancelar</button>
+          <button className="primary-button" type="submit" disabled={saving || uploading || aiBusy}>{saving ? "Guardando…" : "Guardar cambios"}</button>
+          <button className="quiet-button" type="button" disabled={saving || uploading || aiBusy} onClick={() => void runAiAssist("full")}>
+            <Icon><path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z" /></Icon>
+            <span>{aiBusy ? "Generando…" : "Completar con IA"}</span>
+          </button>
+          <button className="quiet-button" type="button" disabled={saving || uploading || aiBusy} onClick={() => void runAiAssist("script")}>
+            <span>Solo guion IA</span>
+          </button>
+          <button className="quiet-button" type="button" disabled={saving || uploading || aiBusy} onClick={cancelEdit}>Cancelar</button>
         </div>
       </form>
     )}
@@ -722,6 +838,354 @@ function formatMcpOrigin(item: Pick<ContentItem, "source_kind" | "source_client"
   return client ? `MCP · ${client}` : "MCP";
 }
 
+function CreateContentModal({
+  brands,
+  activeBrandId,
+  accounts,
+  onClose,
+  onCreated,
+}: {
+  brands: Array<{ id: string; name: string; description: string | null }>;
+  activeBrandId: string | null;
+  accounts: SocialAccountSummary[];
+  onClose: () => void;
+  onCreated: () => Promise<void>;
+}) {
+  const modalRef = useRef<HTMLDivElement>(null);
+  useDialogFocusTrap(modalRef, onClose);
+  const requiresBrand = !activeBrandId && brands.length > 0;
+
+  const [brandId, setBrandId] = useState(activeBrandId ?? "");
+  const [title, setTitle] = useState("");
+  const [channels, setChannels] = useState("Instagram · TikTok");
+  const [description, setDescription] = useState("");
+  const [script, setScript] = useState("");
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [mediaInfoText, setMediaInfoText] = useState<string | null>(null);
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [publishAccountId, setPublishAccountId] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [aiStatus, setAiStatus] = useState<string | null>(null);
+
+  const effectiveBrandId = activeBrandId ?? (brandId || null);
+  const compatibleAccounts = accounts.filter(
+    (account) => account.provider === "nex" && account.status === "conectada" && effectiveBrandId && account.brand_id === effectiveBrandId,
+  );
+
+  function toggleChannel(channelName: string) {
+    const parts = channels.split(/[·,]/).map((p) => p.trim()).filter(Boolean);
+    const exists = parts.some((p) => p.toLowerCase() === channelName.toLowerCase());
+    const next = exists
+      ? parts.filter((p) => p.toLowerCase() !== channelName.toLowerCase())
+      : [...parts, channelName];
+    setChannels(next.join(" · "));
+  }
+
+  async function handleFileSelect(selected: File | null) {
+    setFile(selected);
+    setMediaInfoText(null);
+    if (!selected) return;
+    const { mediaMeta } = await readLocalMediaContext(selected);
+    const parts = [formatFileSize(selected.size)];
+    if (mediaMeta?.durationSec) parts.push(`${mediaMeta.durationSec}s`);
+    if (mediaMeta?.width && mediaMeta?.height) parts.push(`${mediaMeta.width}×${mediaMeta.height}`);
+    setMediaInfoText(parts.filter(Boolean).join(" · "));
+  }
+
+  async function handleAiGenerate(mode: "full" | "script") {
+    setAiBusy(true);
+    setError(null);
+    setAiStatus(null);
+    try {
+      const selectedBrand = brands.find((b) => b.id === effectiveBrandId);
+      const { mediaMeta, inlineMedia } = await readLocalMediaContext(file);
+      const generated = await generateContentWithAiFn({
+        data: {
+          mode,
+          prompt: aiPrompt.trim() || undefined,
+          title: title.trim() || undefined,
+          description: description.trim() || undefined,
+          script: script.trim() || undefined,
+          channels: channels.trim() || undefined,
+          brandName: selectedBrand?.name,
+          brandDescription: selectedBrand?.description ?? undefined,
+          mediaMeta,
+          inlineMedia,
+        },
+      });
+      setTitle(generated.title);
+      if (generated.description) setDescription(generated.description);
+      if (generated.script) setScript(generated.script);
+      if (generated.channels) setChannels(generated.channels);
+      setAiStatus(`Listo con ${generated.model}${inlineMedia ? " (analizando archivo)" : ""}.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo generar con Gemini.");
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    if (requiresBrand && !brandId) {
+      setError("Selecciona un perfil para aislar esta pieza.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setUploadProgress(0);
+    try {
+      const created = await createContentFn({
+        data: {
+          title: title.trim(),
+          description: description.trim() || undefined,
+          script: script.trim() || undefined,
+          channels: channels.trim() || undefined,
+          type: "video",
+          brandId: effectiveBrandId ?? undefined,
+        },
+      });
+      if (file) {
+        await uploadAssetFile(created.id, file, (pct) => setUploadProgress(pct));
+      }
+      if (scheduledAt) {
+        const parsedDate = new Date(scheduledAt);
+        if (!Number.isNaN(parsedDate.getTime())) {
+          await updateContentFn({
+            data: {
+              id: created.id,
+              title: title.trim(),
+              description: description.trim(),
+              script,
+              channels: channels.trim(),
+              state: "programada",
+              scheduledAt: parsedDate.toISOString(),
+              publishAccountId: publishAccountId || null,
+              brandId: effectiveBrandId,
+            },
+          });
+        }
+      }
+      await onCreated();
+      onClose();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo crear la pieza.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const modal = (
+    <div
+      className="library-inspector-backdrop library-create-backdrop"
+      role="presentation"
+      onClick={(e) => { if (e.target === e.currentTarget && !saving) onClose(); }}
+    >
+      <div
+        ref={modalRef}
+        className="library-create-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-content-modal-title"
+      >
+        <div className="library-inspector-head">
+          <div>
+            <span className="library-inspector-eyebrow">NUEVA PUBLICACIÓN</span>
+            <h2 id="create-content-modal-title">Añadir pieza a Biblioteca</h2>
+            <p>Prepara título, copy, video y fecha o deja que Gemini genere la propuesta base.</p>
+          </div>
+          <button className="icon-button" type="button" disabled={saving} onClick={onClose} aria-label="Cerrar">
+            <Icon><path d="m6 6 12 12M18 6 6 18" /></Icon>
+          </button>
+        </div>
+
+        <div className="library-ai-assist-box">
+          <div className="library-ai-assist-head">
+            <div>
+              <strong>Asistente Gemini</strong>
+              <span>Completa título, caption y guion a partir de tu idea o del video seleccionado.</span>
+            </div>
+            {aiStatus && <span className="library-ai-status">{aiStatus}</span>}
+          </div>
+          <div className="library-ai-assist-controls">
+            <input
+              type="text"
+              value={aiPrompt}
+              disabled={aiBusy || saving}
+              placeholder="Ej: Curiosidad de Venus en 30s para Reels y TikTok…"
+              aria-label="Idea o enfoque para IA"
+              onChange={(e) => setAiPrompt(e.target.value)}
+            />
+            <button type="button" className="quiet-button" disabled={aiBusy || saving} onClick={() => void handleAiGenerate("full")}>
+              <Icon><path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z" /></Icon>
+              <span>{aiBusy ? "Generando…" : "Completar con IA"}</span>
+            </button>
+            <button type="button" className="quiet-button" disabled={aiBusy || saving} onClick={() => void handleAiGenerate("script")}>
+              <span>Hacer guion con IA</span>
+            </button>
+          </div>
+        </div>
+
+        {error && (
+          <p className="content-feedback" role="alert">
+            {error}
+            {/gemini|ajustes|api key/i.test(error) && (
+              <> <Link to="/ajustes" onClick={onClose}>Configurar en Ajustes</Link></>
+            )}
+          </p>
+        )}
+
+        <form className="content-edit-form" onSubmit={(e) => void handleSubmit(e)}>
+          <div className="content-fields">
+            <label>
+              Título
+              <input
+                aria-label="Título de la nueva pieza"
+                placeholder="Ej: Por qué un día en Venus dura más que su año"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                maxLength={160}
+                required
+                disabled={saving}
+              />
+            </label>
+            {requiresBrand && (
+              <label>
+                Perfil
+                <select aria-label="Perfil de la nueva pieza" value={brandId} onChange={(e) => { setBrandId(e.target.value); setPublishAccountId(""); }} required disabled={saving}>
+                  <option value="">Elige un perfil…</option>
+                  {brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
+                </select>
+              </label>
+            )}
+            <label>
+              Canales previstos
+              <input
+                aria-label="Canales previstos"
+                placeholder="Instagram · TikTok"
+                value={channels}
+                onChange={(e) => setChannels(e.target.value)}
+                maxLength={200}
+                disabled={saving}
+              />
+            </label>
+            <label>
+              Fecha y hora (opcional)
+              <input
+                type="datetime-local"
+                value={scheduledAt}
+                onChange={(e) => setScheduledAt(e.target.value)}
+                disabled={saving}
+              />
+            </label>
+            {scheduledAt && compatibleAccounts.length > 0 && (
+              <label>
+                Cuenta destino
+                <select value={publishAccountId} onChange={(e) => setPublishAccountId(e.target.value)} disabled={saving}>
+                  <option value="">Solo recordatorio en calendario</option>
+                  {compatibleAccounts.map((account) => (
+                    <option key={account.id} value={account.id}>{account.platform} · {accountLabel(account, accounts)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+
+          <div className="library-channel-picks" aria-label="Canales rápidos">
+            {["Instagram", "TikTok"].map((ch) => {
+              const active = channels.toLowerCase().includes(ch.toLowerCase());
+              return (
+                <button
+                  key={ch}
+                  type="button"
+                  className={`filter-chip${active ? " active" : ""}`}
+                  aria-pressed={active}
+                  disabled={saving}
+                  onClick={() => toggleChannel(ch)}
+                >
+                  {ch}
+                </button>
+              );
+            })}
+          </div>
+
+          <label className="content-description">
+            Descripción / Caption
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={4000}
+              rows={3}
+              placeholder="Gancho, descripción lista para publicar y hashtags."
+              disabled={saving}
+            />
+          </label>
+
+          <label className="content-description">
+            Guion y notas de producción
+            <textarea
+              value={script}
+              onChange={(e) => setScript(e.target.value)}
+              maxLength={20000}
+              rows={5}
+              placeholder="[Hook 0-3s] …&#10;[Desarrollo] …&#10;[Cierre / CTA] …"
+              disabled={saving}
+            />
+          </label>
+
+          <div className="library-create-file-row">
+            <label className="quiet-button file-button">
+              <Icon><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m17 8-5-5-5 5" /><path d="M12 3v12" /></Icon>
+              <span>{file ? "Cambiar archivo" : "Adjuntar video o imagen"}</span>
+              <input
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime,image/jpeg,image/png,image/webp"
+                disabled={saving}
+                onChange={(e) => void handleFileSelect(e.currentTarget.files?.[0] ?? null)}
+              />
+            </label>
+            {file && (
+              <div className="library-create-file-meta">
+                <strong>{file.name}</strong>
+                {mediaInfoText && <span>{mediaInfoText}</span>}
+                <button type="button" className="quiet-button" disabled={saving} onClick={() => void handleFileSelect(null)}>Quitar</button>
+              </div>
+            )}
+          </div>
+
+          {saving && file && (
+            <div className="upload-progress-card" role="status" aria-live="polite">
+              <div className="upload-progress-head">
+                <span>Subiendo archivo a R2…</span>
+                <strong>{uploadProgress}%</strong>
+              </div>
+              <progress value={uploadProgress} max={100} />
+            </div>
+          )}
+
+          <div className="content-row-actions">
+            <button className="primary-button" type="submit" disabled={saving || aiBusy || !title.trim() || (requiresBrand && !brandId)}>
+              <Icon><path d="M12 5v14M5 12h14" /></Icon>
+              <span>{saving ? "Guardando pieza…" : "Crear pieza"}</span>
+            </button>
+            <button className="quiet-button" type="button" disabled={saving} onClick={onClose}>Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+
+  const portalTarget = typeof document !== "undefined"
+    ? (document.getElementById("nex-portal-root") ?? document.body)
+    : null;
+  return portalTarget ? createPortal(modal, portalTarget) : modal;
+}
+
 function ContentEditorDialog({
   item,
   accounts,
@@ -773,10 +1237,7 @@ function LibraryContent() {
   const [items, setItems] = useState<ContentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [title, setTitle] = useState("");
-  const [channels, setChannels] = useState("");
-  const [createBrandId, setCreateBrandId] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
   const [socialAccounts, setSocialAccounts] = useState<SocialAccountSummary[]>([]);
   const [sortBy, setSortBy] = useState<SortMode>("updated");
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -784,6 +1245,16 @@ function LibraryContent() {
   const params = useMemo(() => new URLSearchParams(searchStr), [searchStr]);
   const searchQuery = params.get("q")?.trim() ?? "";
   const activeFilter = parseFilterParam(params.get("filtro"));
+  const shouldOpenNewModal = params.get("nueva") === "1";
+
+  useEffect(() => {
+    if (!shouldOpenNewModal) return;
+    setCreateModalOpen(true);
+    const nextSearch: Record<string, string> = {};
+    if (searchQuery) nextSearch.q = searchQuery;
+    if (activeFilter !== "todas") nextSearch.filtro = activeFilter;
+    void navigate({ to: "/biblioteca", search: nextSearch as never, replace: true });
+  }, [shouldOpenNewModal, searchQuery, activeFilter, navigate]);
 
   const refresh = useCallback(async () => {
     const result = await listContentFn(activeBrandId ? { data: { brandId: activeBrandId } } : undefined);
@@ -822,34 +1293,6 @@ function LibraryContent() {
     if (searchQuery) nextSearch.q = searchQuery;
     if (filter !== "todas") nextSearch.filtro = filter;
     void navigate({ to: "/biblioteca", search: nextSearch as never, replace: true });
-  }
-
-  const requiresBrandSelection = !activeBrandId && brands.length > 0;
-
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!title.trim()) return;
-    if (requiresBrandSelection && !createBrandId) return;
-    setError(null);
-    setCreating(true);
-    try {
-      await createContentFn({
-        data: {
-          title: title.trim(),
-          channels: channels.trim() || undefined,
-          type: "video",
-          brandId: activeBrandId ?? (requiresBrandSelection ? createBrandId : undefined),
-        },
-      });
-      setTitle("");
-      setChannels("");
-      setCreateBrandId("");
-      await refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo crear la pieza.");
-    } finally {
-      setCreating(false);
-    }
   }
 
   const brandScopedItems = useMemo(
@@ -892,17 +1335,6 @@ function LibraryContent() {
       <p className="content-feedback">Conecta Instagram o TikTok desde <Link to="/cuentas">Cuentas</Link> para enviar tus videos.</p>
     )}
     {error && <p className="prototype-notice" role="alert">{error}</p>}
-    <form className={`library-toolbar${requiresBrandSelection ? " library-toolbar-with-brand" : ""}`} onSubmit={handleCreate}>
-      <div className="library-search"><Icon><path d="M12 5v14M5 12h14" /></Icon><input aria-label="Título de la nueva pieza" placeholder="Título de la nueva pieza" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={160} required /></div>
-      <div className="library-search"><input aria-label="Canales previstos" placeholder="Canales previstos · Instagram, TikTok…" value={channels} onChange={(e) => setChannels(e.target.value)} maxLength={200} /></div>
-      {requiresBrandSelection && (
-        <select aria-label="Perfil de la nueva pieza" className="library-brand-select" value={createBrandId} onChange={(e) => setCreateBrandId(e.target.value)} required>
-          <option value="">Elige un perfil…</option>
-          {brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
-        </select>
-      )}
-      <button className="primary-button" type="submit" disabled={creating || !title.trim() || (requiresBrandSelection && !createBrandId)}><Icon><path d="M12 5v14M5 12h14" /></Icon><span>{creating ? "Creando…" : "Añadir pieza"}</span></button>
-    </form>
     <div className="library-controls">
       <div className="filter-group" role="group" aria-label="Filtrar piezas">
         {LIBRARY_FILTERS.map((filter) => (
@@ -918,14 +1350,20 @@ function LibraryContent() {
           </button>
         ))}
       </div>
-      <label className="library-sort">
-        <span>Ordenar por</span>
-        <select aria-label="Ordenar por" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortMode)}>
-          <option value="updated">Última actividad</option>
-          <option value="scheduled">Fecha de publicación</option>
-          <option value="created">Creación</option>
-        </select>
-      </label>
+      <div className="library-controls-right">
+        <label className="library-sort">
+          <span>Ordenar por</span>
+          <select aria-label="Ordenar por" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortMode)}>
+            <option value="updated">Última actividad</option>
+            <option value="scheduled">Fecha de publicación</option>
+            <option value="created">Creación</option>
+          </select>
+        </label>
+        <button className="primary-button library-add-button" type="button" onClick={() => setCreateModalOpen(true)}>
+          <Icon><path d="M12 5v14M5 12h14" /></Icon>
+          <span>Añadir pieza</span>
+        </button>
+      </div>
     </div>
     <div className="library-workspace">
     <PageSection
@@ -1026,6 +1464,15 @@ function LibraryContent() {
     })()}
     </div>
     <div className="library-footnote"><span>{visibleItems.length} piezas{searchQuery || activeFilter !== "todas" ? " mostradas" : ""}</span><span>Tu biblioteca · archivos privados.</span></div>
+    {createModalOpen && (
+      <CreateContentModal
+        brands={brands}
+        activeBrandId={activeBrandId}
+        accounts={socialAccounts}
+        onClose={() => setCreateModalOpen(false)}
+        onCreated={refresh}
+      />
+    )}
   </>;
 }
 

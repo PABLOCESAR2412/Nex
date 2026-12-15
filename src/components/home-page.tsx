@@ -133,7 +133,7 @@ function HomeContent() {
           <h1 id="page-title">Centro de control</h1>
           <p className="welcome-subtitle">Planifica, produce y supervisa piezas multicanal desde un único espacio de trabajo.</p>
         </div>
-        <Link className="primary-button" to="/biblioteca"><Icon><path d="M12 5v14M5 12h14" /></Icon><span>Nueva pieza</span></Link>
+        <Link className="primary-button" to="/biblioteca" search={{ nueva: "1" } as never}><Icon><path d="M12 5v14M5 12h14" /></Icon><span>Nueva pieza</span></Link>
       </section>
     ) : (
       <section className="welcome-row" aria-labelledby="page-title">
@@ -144,7 +144,7 @@ function HomeContent() {
         </div>
         <div className="content-row-actions">
           <button type="button" className="quiet-button" onClick={() => setActiveBrandId(null)}>Volver al centro de control</button>
-          <Link className="primary-button" to="/biblioteca"><Icon><path d="M12 5v14M5 12h14" /></Icon><span>Crear pieza</span></Link>
+          <Link className="primary-button" to="/biblioteca" search={{ nueva: "1" } as never}><Icon><path d="M12 5v14M5 12h14" /></Icon><span>Crear pieza</span></Link>
         </div>
       </section>
     )}
@@ -251,7 +251,7 @@ function HomeContent() {
         {days.map(({ date, events }) => <li className={`day-column${dayKey(date) === dayKey(today) ? " is-today" : ""}`} key={dayKey(date)}>
           <div className="day-head"><strong>{date.toLocaleDateString("es-EC", { weekday: "short" })}</strong><span>{date.toLocaleDateString("es-EC", { day: "numeric", month: "short" })}</span></div>
           {dayKey(date) === dayKey(today) && <div className="today-line">Hoy</div>}
-          {events.map((item) => <div className="calendar-event" key={item.id}><Icon className="event-platform"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></Icon><span><b>{new Date(item.scheduled_at!).toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit" })}</b>{item.title}</span></div>)}
+          {events.map((item) => <div className="calendar-event" key={item.id} title={item.title}><Icon className="event-platform"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></Icon><span><b>{new Date(item.scheduled_at!).toLocaleTimeString("es-EC", { hour: "2-digit", minute: "2-digit", hour12: false })}</b><span className="calendar-event-title">{item.title}</span></span></div>)}
           {loading && <span className="skeleton-pulse week-event-skeleton" aria-hidden="true" />}
         </li>)}
       </ol>

@@ -184,7 +184,8 @@ describe("Nex MCP server", () => {
     expect(names).toContain("schedule_social_publish");
     expect(names).toContain("list_brands");
     expect(names).toContain("move_content_to_brand");
-    expect(names).toHaveLength(20);
+    expect(names).toContain("enrich_content_with_ai");
+    expect(names).toHaveLength(21);
     expect(names).not.toContain("upload_content_from_url");
   });
 

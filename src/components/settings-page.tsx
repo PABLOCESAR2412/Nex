@@ -1,5 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
+import {
+  deleteAiSettingsFn,
+  getAiSettingsFn,
+  saveAiSettingsFn,
+  testAiConnectionFn,
+} from "../lib/ai";
+import { GEMINI_MODELS, type AiSettingsSummary, type GeminiModelId } from "../lib/ai-models";
 import { archiveBrandFn, createBrandFn, updateBrandFn, type Brand } from "../lib/brands";
 import { listSocialAccountsFn } from "../lib/social";
 import { listRegisteredUsersFn, type RegisteredUsersResult } from "../lib/user-admin-client";
@@ -251,7 +258,172 @@ function AppSettingsTab() {
           <Link className="quiet-button" to="/cuentas">Ir a Cuentas conectadas</Link>
         </div>
       </PageSection>
+
+      <GeminiSettingsSection />
     </>
+  );
+}
+
+function GeminiSettingsSection() {
+  const [settings, setSettings] = useState<AiSettingsSummary | null>(null);
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const [selectedModel, setSelectedModel] = useState<GeminiModelId>("gemini-3.5-flash-lite");
+  const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAiSettingsFn()
+      .then((res) => {
+        if (!cancelled) {
+          setSettings(res);
+          setSelectedModel(res.model);
+        }
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  async function handleSaveAi(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setAiError(null);
+    setAiNotice(null);
+    try {
+      const updated = await saveAiSettingsFn({
+        data: {
+          model: selectedModel,
+          ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
+        },
+      });
+      setSettings(updated);
+      setApiKeyInput("");
+      setAiNotice(
+        updated.configured
+          ? `Conexión con Gemini guardada (${updated.model}).`
+          : "Modelo predeterminado actualizado. Añade una API key para activar la generación.",
+      );
+    } catch (cause) {
+      setAiError(cause instanceof Error ? cause.message : "No se pudo guardar la configuración de Gemini.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleTestAi() {
+    setTesting(true);
+    setAiError(null);
+    setAiNotice(null);
+    try {
+      const result = await testAiConnectionFn();
+      setAiNotice(`Conexión correcta con ${result.model} (${result.latencyMs} ms).`);
+    } catch (cause) {
+      setAiError(cause instanceof Error ? cause.message : "No se pudo conectar con Gemini.");
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  async function handleClearKey() {
+    if (!window.confirm("¿Quitar tu API key personal de Gemini guardada en Nex?")) return;
+    setBusy(true);
+    setAiError(null);
+    setAiNotice(null);
+    try {
+      const updated = await deleteAiSettingsFn();
+      setSettings(updated);
+      setAiNotice("Se quitó la clave personal de Gemini.");
+    } catch (cause) {
+      setAiError(cause instanceof Error ? cause.message : "No se pudo eliminar la clave.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <PageSection title="Inteligencia Artificial (Google Gemini)" detail="Usa el modelo más económico por defecto para redactar títulos, descripciones con hashtags y guiones al crear o editar piezas.">
+      <div className="app-integration-card ai-settings-card">
+        <div className="app-integration-head">
+          <span className="account-social ai-gemini-badge">
+            <Icon><path d="m12 3 2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2Z" /></Icon>
+          </span>
+          <div>
+            <strong>Google Gemini</strong>
+            <span>
+              {settings === null
+                ? "Cargando estado…"
+                : settings.configured
+                  ? `${settings.model} · Clave ${settings.source === "env" ? "de entorno" : "cifrada en Nex"} (${settings.keyHint})`
+                  : "Pendiente de configurar · Modelo base: gemini-3.5-flash-lite"}
+            </span>
+          </div>
+          <span className={`account-status${settings?.configured ? "" : " account-status-muted"}`}>
+            <i />
+            {settings?.configured ? "Activa" : "Sin clave"}
+          </span>
+        </div>
+
+        {aiError && <p className="content-feedback" role="alert">{aiError}</p>}
+        {aiNotice && <p className="content-feedback" role="status">{aiNotice}</p>}
+
+        <form className="content-edit-form" onSubmit={(event) => void handleSaveAi(event)}>
+          <div className="content-fields">
+            <label>
+              Modelo predeterminado
+              <select
+                value={selectedModel}
+                disabled={busy}
+                onChange={(event) => setSelectedModel(event.target.value as GeminiModelId)}
+              >
+                {GEMINI_MODELS.map((model) => (
+                  <option key={model.id} value={model.id}>
+                    {model.label} — {model.note}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              API key de Gemini {settings?.configured ? "(opcional para reemplazar)" : ""}
+              <div className="password-input-wrap">
+                <input
+                  type={showKey ? "text" : "password"}
+                  value={apiKeyInput}
+                  placeholder={settings?.keyHint ? `Guardada: ${settings.keyHint}` : "AIza..."}
+                  autoComplete="off"
+                  disabled={busy}
+                  onChange={(event) => setApiKeyInput(event.target.value)}
+                />
+                <button
+                  type="button"
+                  className="password-toggle-button"
+                  onClick={() => setShowKey((prev) => !prev)}
+                >
+                  {showKey ? "Ocultar" : "Ver"}
+                </button>
+              </div>
+            </label>
+          </div>
+          <div className="content-row-actions">
+            <button className="primary-button" type="submit" disabled={busy}>
+              {busy ? "Guardando…" : "Guardar configuración IA"}
+            </button>
+            {settings?.configured && (
+              <button className="quiet-button" type="button" disabled={busy || testing} onClick={() => void handleTestAi()}>
+                {testing ? "Probando…" : "Probar conexión"}
+              </button>
+            )}
+            {settings?.source === "user" && (
+              <button className="quiet-button delete-content-button" type="button" disabled={busy} onClick={() => void handleClearKey()}>
+                Quitar clave
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+    </PageSection>
   );
 }
 

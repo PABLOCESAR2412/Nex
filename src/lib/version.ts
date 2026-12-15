@@ -7,7 +7,7 @@
  * - Cambio mediano/grande: +10 (una decena) en el patch (p. ej. 0.1.0 -> 0.1.10)
  * - Límite máximo antes de 1.0.0: 0.500.500
  */
-export const APP_VERSION = "0.17.9";
+export const APP_VERSION = "0.18.9";
 
 export type ReleaseChangeType = "Feature" | "Bug" | "Fix" | "UI";
 export type ReleaseComplexity = "Baja" | "Media" | "Alta";
@@ -26,6 +26,16 @@ export type ReleaseNote = {
 };
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.18.9",
+    date: "2026-12-14",
+    summary: "Modal Nueva pieza con asistente Gemini, Cuentas en una línea con avatar, y limpieza visual de Calendario, Usuarios y Perfil.",
+    changes: [
+      { type: "Feature", complexity: "Alta", text: "Conexión cifrada con Google Gemini (gemini-3.5-flash-lite por defecto) en Ajustes, modal Añadir pieza en Biblioteca, Ficha de recurso y MCP (enrich_content_with_ai)." },
+      { type: "UI", complexity: "Media", text: "Reorganizada la vista Cuentas en una sola línea con avatar de cuenta, icono de plataforma ampliado y alerta estilizada Conexión correcta al verificar." },
+      { type: "Fix", complexity: "Media", text: "Corregidos espacios y divisores en encabezado de Calendario, contador de Usuarios registrados, Perfil de usuario y tarjetas de Esta semana." },
+    ],
+  },
   {
     version: "0.17.9",
     date: "2026-12-13",

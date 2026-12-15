@@ -96,6 +96,13 @@ export const completeTikTokAuthorization = createServerOnlyFn(async (userId: str
         tiktok_refresh_lock = NULL, updated_at = datetime('now')
       RETURNING id`)
     .bind(newAccountId, userId, handle, profile.open_id, ciphertext, iv, expiresAt, now, brandId, now).first<{ id: string }>());
+  const safeAvatar = typeof profile.avatar_url === "string" && /^https:\/\//i.test(profile.avatar_url) ? profile.avatar_url : null;
+  if (account?.id && safeAvatar) {
+    await db.prepare("UPDATE social_accounts SET avatar_url = ? WHERE id = ? AND user_id = ?")
+      .bind(safeAvatar, account.id, userId)
+      .run()
+      .catch(() => undefined);
+  }
   return account?.id === newAccountId ? "connected" : "reconnected";
 });
 

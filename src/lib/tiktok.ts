@@ -18,7 +18,11 @@ const tokenResponse = z.object({
 });
 
 const profileResponse = z.object({
-  user: z.object({ open_id: z.string().min(1), display_name: z.string().trim().min(1) }),
+  user: z.object({
+    open_id: z.string().min(1),
+    display_name: z.string().trim().min(1),
+    avatar_url: z.string().url().optional(),
+  }),
 });
 
 const uploadResponse = z.object({ publish_id: z.string().min(1).max(64) });
@@ -169,7 +173,7 @@ async function apiRequest<T>(path: string, accessToken: string, schema: z.ZodTyp
 }
 
 export async function getTikTokProfile(accessToken: string) {
-  const response = await apiRequest("/v2/user/info/?fields=open_id,display_name", accessToken, profileResponse);
+  const response = await apiRequest("/v2/user/info/?fields=open_id,display_name,avatar_url", accessToken, profileResponse);
   return response.user;
 }
 

@@ -5,7 +5,7 @@ import { getDb, getRuntimeEnv, newId } from "../lib/db";
 import { encryptInstagramToken, instagramConfig, sha256Hex } from "../lib/instagram";
 
 type TokenResponse = { access_token?: string; user_id?: string | number; expires_in?: number };
-type ProfileResponse = { user_id?: string | number; id?: string | number; username?: string };
+type ProfileResponse = { user_id?: string | number; id?: string | number; username?: string; profile_picture_url?: string };
 type InstagramEnvelope<T> = T & { data?: T[] };
 
 function resultRedirect(status: string, requestOrigin: string) {
@@ -72,7 +72,7 @@ export const Route = createFileRoute("/api/social/instagram/callback")({
           if (!longResponse.ok || !longToken?.access_token) return resultRedirect("token_error", requestOrigin);
 
           const profileUrl = new URL("https://graph.instagram.com/" + config.graphVersion + "/me");
-          profileUrl.searchParams.set("fields", "user_id,username");
+          profileUrl.searchParams.set("fields", "user_id,username,profile_picture_url");
           const profileResponse = await fetch(profileUrl, {
             headers: { authorization: "Bearer " + longToken.access_token },
             redirect: "manual",
@@ -106,6 +106,15 @@ export const Route = createFileRoute("/api/social/instagram/callback")({
             .bind(accountId, stateRow.user_id, "@" + profile.username, String(externalId), encrypted.ciphertext, encrypted.iv, expiresAt, brandId, nowIso)
             .run<{ id: string }>();
           const returnedId = saveResult?.results?.[0]?.id;
+          const safeAvatar = typeof profile.profile_picture_url === "string" && /^https:\/\//i.test(profile.profile_picture_url)
+            ? profile.profile_picture_url
+            : null;
+          if (returnedId && safeAvatar) {
+            await db.prepare("UPDATE social_accounts SET avatar_url = ? WHERE id = ? AND user_id = ?")
+              .bind(safeAvatar, returnedId, stateRow.user_id)
+              .run()
+              .catch(() => undefined);
+          }
           const status = returnedId && returnedId !== accountId ? "reconnected" : "connected";
           await recordActivity(db, {
             code: "INSTAGRAM_CONNECT",

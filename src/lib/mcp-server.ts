@@ -9,8 +9,9 @@ import { canReplaceVideoAssetSql } from "./content-asset-guard";
 import { LIBRARY_FILTERS, matchesLibraryFilter, type LibraryFilterItem } from "./library-filters";
 import type { SocialPlatformKey, SocialProvider } from "./publish-state";
 import { planSchedule, type ScheduleCurrent } from "./content-schedule";
+import { generateEditorialCopy } from "./ai.server";
 
-const SERVER_INSTRUCTIONS = "Crea una pieza con create_content, con su título y descripción. Si el usuario trabaja con varias marcas/perfiles, usa list_brands y pasa brand_id al crear o listar. Nunca publiques ni programes una pieza en una cuenta de otro perfil (ni en una cuenta sin perfil si la pieza pertenece a uno): filtra siempre list_social_accounts por el brand_id de la pieza. Para subir archivos locales MP4/MOV desde terminal sin base64, usa create_video_upload_url y envía el archivo con curl o Invoke-RestMethod (PUT binario). Si el usuario aprueba la pieza, usa approve_video_content. Publicar o enviar un video a una plataforma externa requiere la confirmación explícita del usuario para esa cuenta.";
+const SERVER_INSTRUCTIONS = "Al crear contenido con create_content, redacta siempre copy profesional listo para redes verticales: título breve y con gancho (sin prefijos genéricos), descripción completa lista para caption de Instagram Reels/TikTok (gancho inicial + valor + CTA breve + 3 a 5 hashtags relevantes), guion estructurado ([Hook 0-3s], [Desarrollo], [Cierre / CTA]) si corresponde a un video, y canales claros (por ejemplo 'Instagram · TikTok'). Si el usuario trabaja con varias marcas/perfiles, usa list_brands y pasa brand_id al crear o listar. Si existe API key de Gemini configurada en Nex, puedes usar enrich_content_with_ai para pulir o completar automáticamente una pieza. Nunca publiques ni programes una pieza en una cuenta de otro perfil (ni en una cuenta sin perfil si la pieza pertenece a uno): filtra siempre list_social_accounts por el brand_id de la pieza. Para subir archivos locales MP4/MOV desde terminal sin base64, usa create_video_upload_url y envía el archivo con curl o Invoke-RestMethod (PUT binario). Si el usuario aprueba la pieza, usa approve_video_content. Publicar o enviar un video a una plataforma externa requiere la confirmación explícita del usuario para esa cuenta.";
 const VIDEO_PART_SIZE = 8 * 1024 * 1024;
 const MAX_VIDEO_SIZE = 1024 * 1024 * 1024;
 
@@ -412,14 +413,14 @@ export function createNexMcpServer(context: NexMcpContext) {
 
   server.registerTool("create_content", {
     title: "Create a Nex draft",
-    description: "Crea un borrador con el título y la descripción de la pieza. Para Instagram, la descripción se usa como texto del Reel y el título se usa si no hay descripción.",
+    description: "Crea un borrador profesional con título atractivo, descripción lista para publicar (caption + CTA + 3-5 hashtags), guion estructurado y canales previstos. En Instagram la descripción se publica como caption del Reel.",
     inputSchema: z.object({
-      title: z.string().trim().min(1).max(160),
-      description: z.string().max(4000).optional(),
-      script: z.string().max(20000).optional(),
+      title: z.string().trim().min(1).max(160).describe("Titular conciso y con gancho (ideal <= 95 caracteres)."),
+      description: z.string().max(4000).optional().describe("Caption completo listo para Reels/TikTok: gancho inicial, 1-2 frases de valor, CTA y 3-5 hashtags."),
+      script: z.string().max(20000).optional().describe("Guion o escaleta por bloques ([Hook 0-3s], [Desarrollo], [Cierre / CTA])."),
       type: z.string().max(40).optional(),
-      channels: z.string().max(200).optional(),
-      brand_id: brandIdSchema.optional(),
+      channels: z.string().max(200).optional().describe("Canales objetivo, ej. 'Instagram · TikTok'."),
+      brand_id: brandIdSchema.optional().describe("ID del perfil/marca obtenido con list_brands."),
       source_client: z.string().trim().max(80).optional(),
     }).strict(),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -505,6 +506,69 @@ export function createNexMcpServer(context: NexMcpContext) {
       return result(updated);
     } catch {
       return failure("Nex no pudo actualizar los textos de la pieza.");
+    }
+  });
+
+  server.registerTool("enrich_content_with_ai", {
+    title: "Enrich Nex content with Gemini AI",
+    description: "Usa la integración de Gemini configurada en Nex (gemini-3.5-flash-lite por defecto) para completar o profesionalizar título, descripción (caption + hashtags), guion y canales de una pieza existente.",
+    inputSchema: z.object({
+      content_id: z.string().min(1).max(64),
+      mode: z.enum(["full", "script", "polish"]).optional(),
+      prompt: z.string().max(1500).optional(),
+    }).strict(),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    scopeChallenge: requireScopes("nex:write"),
+  }, async ({ content_id, mode, prompt }) => {
+    try {
+      const db = getDb();
+      const row = await db.prepare(
+        `SELECT c.id, c.brand_id, c.title, c.description, c.script, c.channels, c.asset_name, c.asset_content_type, c.asset_size,
+                b.name AS brand_name, b.description AS brand_description
+         FROM content_items c
+         LEFT JOIN brands b ON b.id = c.brand_id AND b.user_id = c.user_id
+         WHERE c.id = ? AND c.user_id = ?`,
+      ).bind(content_id, userId).first<{
+        id: string;
+        brand_id: string | null;
+        title: string;
+        description: string | null;
+        script: string | null;
+        channels: string | null;
+        asset_name: string | null;
+        asset_content_type: string | null;
+        asset_size: number | null;
+        brand_name: string | null;
+        brand_description: string | null;
+      }>();
+      if (!row) return failure("No se encontró la pieza de contenido.");
+
+      const generated = await generateEditorialCopy(userId, {
+        mode: mode ?? "full",
+        prompt: prompt?.trim() || undefined,
+        title: row.title,
+        description: row.description ?? undefined,
+        script: row.script ?? undefined,
+        channels: row.channels ?? undefined,
+        brandName: row.brand_name ?? undefined,
+        brandDescription: row.brand_description ?? undefined,
+        mediaMeta: row.asset_name ? {
+          fileName: row.asset_name,
+          mimeType: row.asset_content_type ?? undefined,
+          sizeBytes: row.asset_size ?? undefined,
+        } : undefined,
+      });
+
+      const updated = await db.prepare(
+        `UPDATE content_items
+         SET title = ?, description = ?, script = ?, channels = ?, updated_at = datetime('now')
+         WHERE id = ? AND user_id = ?
+         RETURNING id, brand_id, title, description, script, channels, updated_at`,
+      ).bind(generated.title, generated.description || null, generated.script || null, generated.channels || null, content_id, userId)
+        .first<Record<string, unknown>>();
+      return result({ ...(updated ?? {}), model: generated.model });
+    } catch (error) {
+      return failure(error instanceof Error ? error.message : "No se pudo completar la pieza con Gemini.");
     }
   });
 

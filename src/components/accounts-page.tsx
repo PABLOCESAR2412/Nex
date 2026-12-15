@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { assignSocialAccountBrandFn } from "../lib/brands";
 import { listSocialAccountsFn, type SocialAccountSummary, type SocialPlatform } from "../lib/social";
-import { describeHealth, verifySocialAccountFn, verifySocialAccountsFn } from "../lib/social-health";
+import { verifySocialAccountFn, verifySocialAccountsFn } from "../lib/social-health";
 import { useBrands } from "./brand-context";
 import { SkeletonRows } from "./loading-skeletons";
 import { Icon, StudioShell } from "./studio-shell";
@@ -41,18 +41,58 @@ function safeExternalUrl(url: string | null | undefined): string | null {
   }
 }
 
+function accountInitials(label: string) {
+  const clean = label.replace(/^@+/, "").trim();
+  if (!clean) return "NX";
+  const parts = clean.split(/[\s._-]+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0] ?? ""}${parts[1][0] ?? ""}`.toUpperCase();
+  }
+  return clean.slice(0, 2).toUpperCase();
+}
+
+function formatVerifyCheckedAgo(iso: string | null | undefined) {
+  if (!iso) return "Verificada ahora";
+  const ms = Date.parse(iso.includes("T") ? iso : `${iso.replace(" ", "T")}Z`);
+  if (Number.isNaN(ms)) return "Verificada ahora";
+  const elapsed = Math.max(0, Date.now() - ms);
+  if (elapsed < 60_000) return "Verificada hace un momento";
+  const mins = Math.floor(elapsed / 60_000);
+  if (mins < 60) return `Verificada hace ${mins} min`;
+  const hours = Math.floor(elapsed / 3_600_000);
+  return `Verificada hace ${hours} h`;
+}
+
+function AccountAvatar({ account, label }: { account: SocialAccountSummary; label: string }) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const avatarSrc = !imgFailed ? safeExternalUrl(account.avatar_url) : null;
+  const initials = accountInitials(label);
+  const platformKey = account.platform.toLowerCase();
+
+  return (
+    <div className={`account-avatar account-avatar-${platformKey}`} aria-hidden="true">
+      {avatarSrc ? (
+        <img src={avatarSrc} alt="" className="account-avatar-img" onError={() => setImgFailed(true)} />
+      ) : (
+        <span className="account-avatar-initials">{initials}</span>
+      )}
+      <span className={`account-avatar-badge account-avatar-badge-${platformKey}`}>
+        <SocialIcon platform={account.platform} />
+      </span>
+    </div>
+  );
+}
+
 function SocialAccountRow({
   account,
   label,
   brandHint,
-  brands,
   busy,
   verifying,
   loadingInsights = false,
   insightsOpen = false,
   insights,
   reconnectHref,
-  onBrandChange,
   onVerify,
   onToggleInsights,
   actions,
@@ -60,14 +100,12 @@ function SocialAccountRow({
   account: SocialAccountSummary;
   label: string;
   brandHint: string | null;
-  brands: Array<{ id: string; name: string }>;
   busy: boolean;
   verifying: boolean;
   loadingInsights?: boolean;
   insightsOpen?: boolean;
   insights?: SocialInsightsResponse;
   reconnectHref?: string;
-  onBrandChange: (brandId: string | null) => void;
   onVerify: () => void;
   onToggleInsights?: () => void;
   actions?: React.ReactNode;
@@ -83,55 +121,23 @@ function SocialAccountRow({
       : connected
         ? "Conectada"
         : "Desconectada";
-  const healthText = describeHealth(account);
   const alertDetail = account.last_error
     || (expired ? `La autorización de ${account.platform} venció. Vuelve a conectar la cuenta para continuar.` : "Esta cuenta requiere atención. Vuelve a conectar para restablecer el acceso.");
 
   return (
     <li className={`account-card${needsAttention ? " account-card-alert" : ""}`}>
       <div className="account-row">
-        <div className={`account-social account-social-${account.platform.toLowerCase()}`}>
-          <SocialIcon platform={account.platform} />
-        </div>
+        <AccountAvatar account={account} label={label} />
         <div className="account-identity">
           <strong title={label}>{label}</strong>
           <span>{account.platform} · {providerLabel(account)}</span>
           {brandHint && <span className="account-status-muted">{brandHint}</span>}
         </div>
-        <div className="account-purpose">{instagram ? "Reels" : "Borradores de video"}</div>
-        <span className={`account-status${connected ? "" : " account-status-muted"}`}><i />{status}</span>
-      </div>
-      {needsAttention && (
-        <div className="account-alert-banner" role="alert">
-          <div className="account-alert-copy">
-            <strong>Problema de conexión</strong>
-            <p>{alertDetail}</p>
-          </div>
-          {reconnectHref && (
-            <a href={reconnectHref} className="quiet-button account-alert-action" aria-label={`Volver a conectar ${label} en ${account.platform}`}>
-              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
-              <span>Volver a conectar</span>
-            </a>
-          )}
-        </div>
-      )}
-      <div className="account-disconnect-row">
-        <div className="account-health-copy">
-          <span>{healthText}</span>
+        <div className="account-row-meta">
+          <span className="account-purpose">{instagram ? "Reels" : "Borradores de video"}</span>
+          <span className={`account-status${connected ? "" : " account-status-muted"}`}><i />{status}</span>
         </div>
         <div className="account-row-actions">
-          <select
-            aria-label={`Perfil de ${label}`}
-            className="mcp-client-select account-brand-select"
-            value={account.brand_id ?? ""}
-            disabled={busy}
-            onChange={(event) => onBrandChange(event.target.value || null)}
-          >
-            <option value="">Sin perfil asignado</option>
-            {brands.map((brand) => (
-              <option key={brand.id} value={brand.id}>{brand.name}</option>
-            ))}
-          </select>
           {account.status !== "desconectada" && (
             <button className="quiet-button" type="button" disabled={busy} onClick={onVerify}>
               <Icon><path d="M20 6 9 17l-5-5" /></Icon>
@@ -154,6 +160,20 @@ function SocialAccountRow({
           {actions}
         </div>
       </div>
+      {needsAttention && (
+        <div className="account-alert-banner" role="alert">
+          <div className="account-alert-copy">
+            <strong>Problema de conexión</strong>
+            <p>{alertDetail}</p>
+          </div>
+          {reconnectHref && (
+            <a href={reconnectHref} className="quiet-button account-alert-action" aria-label={`Volver a conectar ${label} en ${account.platform}`}>
+              <Icon><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></Icon>
+              <span>Volver a conectar</span>
+            </a>
+          )}
+        </div>
+      )}
       {insightsOpen && (
         <section className="account-insights-panel" aria-label={`Analíticas de ${label}`}>
           {loadingInsights ? (
@@ -233,6 +253,7 @@ function AccountsContent() {
   const [connections, setConnections] = useState<Awaited<ReturnType<typeof listSocialAccountsFn>> | null>(null);
   const [accountError, setAccountError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [verifyAlert, setVerifyAlert] = useState<{ ok: boolean; title: string; detail: string } | null>(null);
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [verifyingAll, setVerifyingAll] = useState(false);
@@ -393,19 +414,26 @@ function AccountsContent() {
     setVerifyingId(account.id);
     setAccountError(null);
     setNotice(null);
+    setVerifyAlert(null);
     try {
       const updated = await verifySocialAccountFn({ data: { accountId: account.id } });
       setConnections((current) => current && {
         ...current,
         accounts: current.accounts.map((row) => row.id === account.id ? { ...row, ...updated } : row),
       });
-      setNotice(
-        updated.status === "conectada" && !updated.last_error
-          ? `${label} verificada correctamente.`
-          : updated.last_error
-            ? `${label}: ${updated.last_error}`
-            : `${label} requiere atención.`,
-      );
+      if (updated.status === "conectada" && !updated.last_error) {
+        setVerifyAlert({
+          ok: true,
+          title: "Conexión correcta",
+          detail: `${label} (${account.platform}) · ${formatVerifyCheckedAgo(updated.last_checked_at)}`,
+        });
+      } else {
+        setVerifyAlert({
+          ok: false,
+          title: "Requiere atención",
+          detail: updated.last_error ? `${label}: ${updated.last_error}` : `${label} requiere volver a conectar.`,
+        });
+      }
     } catch (error) {
       setAccountError(error instanceof Error ? error.message : "No se pudo verificar la cuenta.");
     } finally {
@@ -417,6 +445,7 @@ function AccountsContent() {
     setVerifyingAll(true);
     setAccountError(null);
     setNotice(null);
+    setVerifyAlert(null);
     try {
       const results = await verifySocialAccountsFn({ data: { brandId: activeBrandId ?? null } });
       const byId = new Map(results.map((item) => [item.id, item]));
@@ -428,13 +457,21 @@ function AccountsContent() {
         }),
       });
       const issues = results.filter((item) => item.status === "requiere_atencion" || item.last_error).length;
-      setNotice(
-        results.length === 0
-          ? "No hay cuentas activas para verificar."
-          : issues === 0
-            ? `Se verificaron ${results.length} ${results.length === 1 ? "cuenta" : "cuentas"} correctamente.`
-            : `Se verificaron ${results.length} ${results.length === 1 ? "cuenta" : "cuentas"}; ${issues} con avisos.`,
-      );
+      if (results.length === 0) {
+        setNotice("No hay cuentas activas para verificar.");
+      } else if (issues === 0) {
+        setVerifyAlert({
+          ok: true,
+          title: "Conexión correcta",
+          detail: `Se verificaron ${results.length} ${results.length === 1 ? "cuenta" : "cuentas"} ahora mismo.`,
+        });
+      } else {
+        setVerifyAlert({
+          ok: false,
+          title: "Verificación con avisos",
+          detail: `Se revisaron ${results.length} ${results.length === 1 ? "cuenta" : "cuentas"}; ${issues} requieren atención.`,
+        });
+      }
     } catch (error) {
       setAccountError(error instanceof Error ? error.message : "No se pudieron verificar las cuentas.");
     } finally {
@@ -487,6 +524,24 @@ function AccountsContent() {
         </button>
       )}
     </section>
+    {verifyAlert && (
+      <div className={`account-verify-alert${verifyAlert.ok ? " is-ok" : " is-error"}`} role="status" aria-live="polite">
+        <div className="account-verify-alert-icon" aria-hidden="true">
+          <Icon>
+            {verifyAlert.ok
+              ? <path d="M20 6 9 17l-5-5" />
+              : <><circle cx="12" cy="12" r="9" /><path d="M12 8v5M12 16h.01" /></>}
+          </Icon>
+        </div>
+        <div className="account-verify-alert-copy">
+          <strong>{verifyAlert.title}</strong>
+          <span>{verifyAlert.detail}</span>
+        </div>
+        <button type="button" className="icon-button" aria-label="Cerrar aviso de verificación" onClick={() => setVerifyAlert(null)}>
+          <Icon><path d="m6 6 12 12M18 6 6 18" /></Icon>
+        </button>
+      </div>
+    )}
     {notice && <p className="content-feedback" role="status">{notice}</p>}
     {accountError && <p className="content-feedback" role="alert">{accountError}</p>}
     {!connections && !accountError && <SkeletonRows count={2} label="Cargando cuentas conectadas" variant="compact" />}
@@ -505,10 +560,8 @@ function AccountsContent() {
                 account={account}
                 label={label}
                 brandHint="Sin perfil asignado"
-                brands={brands}
                 busy={busy}
                 verifying={verifyingId === account.id}
-                onBrandChange={(brandId) => void assignBrand(account, label, brandId)}
                 onVerify={() => void verifyAccount(account, label)}
                 actions={
                   <button
@@ -569,14 +622,12 @@ function AccountsContent() {
               account={account}
               label={label}
               brandHint={brandHintFor(account)}
-              brands={brands}
               busy={busy}
               verifying={verifyingId === account.id}
               loadingInsights={loadingInsightsId === account.id}
               insightsOpen={openInsightsId === account.id}
               insights={insightsByAccount[account.id]}
               reconnectHref={connections.configured[platform] ? reconnectUrl : undefined}
-              onBrandChange={(brandId) => void assignBrand(account, label, brandId)}
               onVerify={() => void verifyAccount(account, label)}
               onToggleInsights={connected ? () => void toggleInsights(account) : undefined}
               actions={(connected || showReconnectInRow) && <>

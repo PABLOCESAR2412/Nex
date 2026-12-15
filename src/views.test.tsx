@@ -14,9 +14,11 @@ import {
   resetPasswordWithCodeFn,
 } from "./lib/auth";
 import { listBrandsFn } from "./lib/brands";
-import { listContentFn } from "./lib/content";
+import { createContentFn, listContentFn } from "./lib/content";
 import { getPublishOverviewFn } from "./lib/publish-overview";
 import { listSocialAccountsFn } from "./lib/social";
+import { verifySocialAccountFn } from "./lib/social-health";
+import { generateContentWithAiFn, getAiSettingsFn } from "./lib/ai";
 import { listRegisteredUsersFn } from "./lib/user-admin-client";
 
 vi.mock("./lib/auth", async (importOriginal) => {
@@ -43,10 +45,30 @@ vi.mock("./lib/brands", () => ({
 }));
 
 vi.mock("./lib/social", () => ({ listSocialAccountsFn: vi.fn() }));
+vi.mock("./lib/social-health", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./lib/social-health")>(),
+  verifySocialAccountFn: vi.fn(),
+  verifySocialAccountsFn: vi.fn().mockResolvedValue([]),
+}));
+vi.mock("./lib/ai", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./lib/ai")>(),
+  getAiSettingsFn: vi.fn().mockResolvedValue({
+    configured: false,
+    source: "none",
+    model: "gemini-3.5-flash-lite",
+    keyHint: null,
+    canStoreKey: true,
+  }),
+  saveAiSettingsFn: vi.fn(),
+  deleteAiSettingsFn: vi.fn(),
+  testAiConnectionFn: vi.fn(),
+  generateContentWithAiFn: vi.fn(),
+}));
 vi.mock("./lib/publish-overview", () => ({ getPublishOverviewFn: vi.fn() }));
 vi.mock("./lib/content", async (importOriginal) => ({
   ...await importOriginal<typeof import("./lib/content")>(),
   listContentFn: vi.fn(),
+  createContentFn: vi.fn().mockResolvedValue({ id: "created-content-1" }),
 }));
 
 function renderRoute(path: string) {
@@ -68,6 +90,16 @@ describe("Nex views smoke", () => {
     vi.mocked(listSocialAccountsFn).mockReset().mockResolvedValue({ configured: { Instagram: false, TikTok: false, Buffer: false }, accounts: [] });
     vi.mocked(getPublishOverviewFn).mockReset().mockResolvedValue({ attention: [], awaiting: [], metrics: [] });
     vi.mocked(listContentFn).mockReset().mockResolvedValue([]);
+    vi.mocked(createContentFn).mockReset().mockResolvedValue({ id: "created-content-1" });
+    vi.mocked(getAiSettingsFn).mockReset().mockResolvedValue({
+      configured: false,
+      source: "none",
+      model: "gemini-3.5-flash-lite",
+      keyHint: null,
+      canStoreKey: true,
+    });
+    vi.mocked(generateContentWithAiFn).mockReset();
+    vi.mocked(verifySocialAccountFn).mockReset();
   });
   it("checks the session only once while navigating between studio views", async () => {
     renderRoute("/");
@@ -471,17 +503,17 @@ describe("Nex views smoke", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Términos del Servicio" })).toBeInTheDocument();
     expect(meFn).not.toHaveBeenCalled();
   });
-  it("shows app version v0.17.9 below the user profile and opens collapsed changelog items with tags", async () => {
+  it("shows app version v0.18.9 below the user profile and opens collapsed changelog items with tags", async () => {
     renderRoute("/");
-    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.17.9" });
+    const versionButton = await screen.findByRole("button", { name: "Ver detalles de la versión v0.18.9" });
     expect(versionButton).toHaveTextContent("Nex");
-    expect(versionButton).toHaveTextContent("v0.17.9");
+    expect(versionButton).toHaveTextContent("v0.18.9");
 
     fireEvent.click(versionButton);
     const dialog = await screen.findByRole("dialog", { name: "Novedades de Nex" });
-    expect(within(dialog).getAllByText("v0.17.9").length).toBeGreaterThanOrEqual(1);
-    expect(within(dialog).getByText("Contenedor #nex-portal-root dedicado para modales de video sin colisión de DOM.")).toBeInTheDocument();
-    expect(within(dialog).getByText("v0.17.8")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("v0.18.9").length).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Modal Nueva pieza con asistente Gemini, Cuentas en una línea con avatar, y limpieza visual de Calendario, Usuarios y Perfil.")).toBeInTheDocument();
+    expect(within(dialog).getByText("v0.17.9")).toBeInTheDocument();
     expect(within(dialog).getByText("v0.1.0")).toBeInTheDocument();
 
     const detailsList = dialog.querySelectorAll("details.changelog-entry");
@@ -868,5 +900,74 @@ describe("Nex views smoke", () => {
     expect(within(panel).getByRole("button", { name: "Aprobar pieza" })).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Programar publicación" })).toBeInTheDocument();
     expect(within(panel).getByRole("button", { name: "Publicar Reel" })).toBeDisabled();
+  });
+  it("opens Añadir pieza modal next to Ordenar por in Biblioteca and generates copy with Gemini", async () => {
+    vi.mocked(generateContentWithAiFn).mockResolvedValue({
+      title: "Por qué el cielo de Marte cambia de color",
+      description: "Dato rápido de astronomía listo para Reels. #ciencia #marte #curiosidades",
+      script: "[Hook 0-3s] ¿Sabías esto de Marte?\n[Desarrollo] El polvo en suspensión...",
+      channels: "Instagram · TikTok",
+      model: "gemini-3.5-flash-lite",
+    });
+
+    const { container } = renderRoute("/biblioteca");
+    const addButton = await screen.findByRole("button", { name: "Añadir pieza" });
+    expect(container.querySelector(".library-toolbar")).toBeNull();
+    expect(screen.getByRole("combobox", { name: "Ordenar por" })).toBeInTheDocument();
+
+    fireEvent.click(addButton);
+    const modal = await screen.findByRole("dialog", { name: "Añadir pieza a Biblioteca" });
+    fireEvent.change(within(modal).getByRole("textbox", { name: "Idea o enfoque para IA" }), { target: { value: "Cielo de Marte" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Completar con IA" }));
+
+    await waitFor(() => expect(within(modal).getByRole("textbox", { name: "Título de la nueva pieza" })).toHaveValue("Por qué el cielo de Marte cambia de color"));
+    expect(within(modal).getByText(/Listo con gemini-3.5-flash-lite/)).toBeInTheDocument();
+
+    fireEvent.click(within(modal).getByRole("button", { name: "Crear pieza" }));
+    await waitFor(() => expect(createContentFn).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ title: "Por qué el cielo de Marte cambia de color" }),
+    })));
+  });
+  it("renders single-line Cuentas row without brand select and shows styled Conexión correcta alert on verify", async () => {
+    vi.mocked(listSocialAccountsFn).mockResolvedValue({
+      configured: { Instagram: false, TikTok: true, Buffer: false },
+      accounts: [{
+        id: "tt-1",
+        brand_id: "brand-1",
+        platform: "TikTok",
+        provider: "nex",
+        handle: "Sorprende Tu Mente",
+        status: "conectada",
+        connected_at: null,
+        token_expires_at: null,
+        last_checked_at: "2026-12-14T10:00:00Z",
+        last_error: null,
+      }],
+    });
+    vi.mocked(verifySocialAccountFn).mockResolvedValue({
+      id: "tt-1",
+      status: "conectada",
+      handle: "Sorprende Tu Mente",
+      last_checked_at: new Date().toISOString(),
+      last_error: null,
+    });
+
+    const { container } = renderRoute("/cuentas");
+    const tiktok = within(await screen.findByRole("region", { name: "Cuentas de TikTok" }));
+    expect(tiktok.getByText("ST")).toBeInTheDocument();
+    expect(tiktok.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(container.querySelector(".account-disconnect-row")).toBeNull();
+    expect(tiktok.queryByText(/Verificada hace/)).not.toBeInTheDocument();
+
+    fireEvent.click(tiktok.getByRole("button", { name: "Verificar" }));
+    const verifyStatus = await screen.findByRole("status");
+    expect(verifyStatus).toHaveTextContent("Conexión correcta");
+    expect(verifyStatus).toHaveTextContent("Sorprende Tu Mente (TikTok)");
+  });
+  it("renders Google Gemini settings card in /ajustes with gemini-3.5-flash-lite default", async () => {
+    renderRoute("/ajustes");
+    expect(await screen.findByRole("heading", { name: "Inteligencia Artificial (Google Gemini)" })).toBeInTheDocument();
+    const modelSelect = screen.getByRole("combobox", { name: /Modelo predeterminado/i });
+    expect(modelSelect).toHaveValue("gemini-3.5-flash-lite");
   });
 });

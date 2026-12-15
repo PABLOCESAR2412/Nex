@@ -22,6 +22,7 @@ export type VerifiedSocialAccount = {
   id: string;
   status: string;
   handle: string;
+  avatar_url?: string | null;
   last_checked_at: string | null;
   last_error: string | null;
 };
@@ -229,17 +230,26 @@ export const verifySocialAccount = createServerOnlyFn(
 
     const nowIso = new Date(now).toISOString();
 
-    const recordSuccess = async (handle: string): Promise<VerifiedSocialAccount> => {
+    const recordSuccess = async (handle: string, avatarUrl?: string | null): Promise<VerifiedSocialAccount> => {
+      const safeAvatar = typeof avatarUrl === "string" && /^https:\/\//i.test(avatarUrl) ? avatarUrl : null;
       await db
         .prepare(`UPDATE social_accounts
           SET status = 'conectada', handle = ?, last_checked_at = ?, last_error = NULL, updated_at = datetime('now')
           WHERE id = ? AND user_id = ?`)
         .bind(handle, nowIso, account.id, userId)
         .run();
+      if (safeAvatar) {
+        await db
+          .prepare("UPDATE social_accounts SET avatar_url = ? WHERE id = ? AND user_id = ?")
+          .bind(safeAvatar, account.id, userId)
+          .run()
+          .catch(() => undefined);
+      }
       return {
         id: account.id,
         status: "conectada",
         handle,
+        ...(safeAvatar ? { avatar_url: safeAvatar } : {}),
         last_checked_at: nowIso,
         last_error: null,
       };
@@ -355,12 +365,12 @@ export const verifySocialAccount = createServerOnlyFn(
           token = await decryptInstagramToken(account.token_ciphertext, account.token_iv);
         }
 
-        const profile = await instagramRequest<{ user_id?: string | number; username?: string }>(
-          "me?fields=user_id,username",
+        const profile = await instagramRequest<{ user_id?: string | number; username?: string; profile_picture_url?: string }>(
+          "me?fields=user_id,username,profile_picture_url",
           token,
         );
         const nextHandle = profile.username ? `@${profile.username}` : account.handle;
-        return await recordSuccess(nextHandle);
+        return await recordSuccess(nextHandle, profile.profile_picture_url);
       } catch (error) {
         return recordError(error, "No se pudo verificar la cuenta de Instagram.");
       }
@@ -384,7 +394,7 @@ export const verifySocialAccount = createServerOnlyFn(
       if (profile.open_id !== account.external_account_id) {
         return await recordError(new Error("La cuenta devuelta por TikTok no coincide."), "La cuenta devuelta por TikTok no coincide.");
       }
-      return await recordSuccess(profile.display_name);
+      return await recordSuccess(profile.display_name, profile.avatar_url);
     } catch (error) {
       return recordError(error, "No se pudo verificar la cuenta de TikTok.");
     }

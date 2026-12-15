@@ -33,6 +33,8 @@ export type RuntimeEnv = {
   BUFFER_ORGANIZATION_ID?: string;
   PUBLIC_APP_URL?: string;
   NEX_ADMIN_EMAILS?: string;
+  GEMINI_API_KEY?: string;
+  AI_ENCRYPTION_KEY?: string;
 };
 
 export function getRuntimeEnv(): RuntimeEnv {
